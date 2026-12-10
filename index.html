@@ -18,14 +18,11 @@ label{display:block;margin:14px 0 6px;font-weight:700;font-size:16px}
 textarea,input,select{width:100%;background:#111;color:#fff;border:1px solid #666;padding:13px;font-size:17px;border-radius:10px}
 textarea{height:170px;resize:vertical}
 button{width:100%;padding:16px;margin:7px 0;font-size:17px;font-weight:700;border-radius:12px;border:0;background:#222;color:#fff;cursor:pointer}
-button:active{transform:scale(.99)}
 button:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #8ab4ff;outline-offset:2px}
-#play{background:#0a7d33} #installBtn{background:#0057ff} #askBtn{background:#7a3cff} #contactBtn{background:#b8860b} #downloadBtn{background:#8a5a00}
-#convertNotes{background:#0b6e6e}
+#play{background:#0a7d33} #installBtn{background:#0057ff} #askBtn{background:#7a3cff} #contactBtn{background:#b8860b} #downloadBtn{background:#8a5a00} #convertNotes{background:#0b6e6e}
 pre{background:#111;border:1px solid #333;padding:14px;white-space:pre-wrap;border-radius:10px;min-height:90px;font-size:16px;margin-top:14px}
 footer{margin-top:18px;font-size:14px;text-align:center;color:#ccc}
 .contact-section{margin-top:28px;padding:20px 14px;border:2px solid #444;border-radius:14px;background:#0d0d0d;text-align:center}
-.contact-section p{margin:10px 0 0;color:#ddd}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .hint{margin:4px 0 0;color:#bbb;font-size:14px}
 </style>
@@ -65,10 +62,7 @@ footer{margin-top:18px;font-size:14px;text-align:center;color:#ccc}
 <textarea id="text" placeholder="Type, paste, or upload PDF, TXT, DOCX here..."></textarea>
 
 <button id="play" aria-label="Play notes aloud">▶ Play</button>
-<div class="row2">
-  <button id="pauseBtn">Pause</button>
-  <button id="resumeBtn">Resume</button>
-</div>
+<div class="row2"><button id="pauseBtn">Pause</button><button id="resumeBtn">Resume</button></div>
 <button id="stopBtn">Stop</button>
 <button id="downloadBtn">⬇ Download MP3 for Offline</button>
 
@@ -77,13 +71,9 @@ footer{margin-top:18px;font-size:14px;text-align:center;color:#ccc}
 <audio id="audio" controls style="width:100%;margin-top:10px" aria-label="Audio player"></audio>
 
 <button id="convertNotes">Convert Notes to Voice</button>
-
-<div aria-label="Braille conversion">
-  <button id="brfOrbit">Convert to BRF - Orbit Reader 20</button>
-  <button id="brf14">Convert to BRF - Focus 14</button>
-  <button id="brf40">Convert to BRF - Focus 40</button>
-</div>
-
+<button id="brfOrbit">Convert to BRF - Orbit Reader 20</button>
+<button id="brf14">Convert to BRF - Focus 14</button>
+<button id="brf40">Convert to BRF - Focus 40</button>
 <button id="summaryBtn">AI Summary</button>
 
 <label for="question">Ask AI a Question</label>
@@ -91,276 +81,104 @@ footer{margin-top:18px;font-size:14px;text-align:center;color:#ccc}
 <button id="askBtn">Ask AI - Quick</button>
 
 <button id="themeBtn">Theme</button>
-<button id="installBtn" style="display:none">Install App</button>
-<p class="hint" id="installHint">Install button appears when browser allows install. If not shown, open browser menu ⋮ > Install app / Add to Home screen.</p>
+<button id="installBtn">Install App</button>
+<p class="hint" id="installHint">Tap Install App to add Blind Voice 254 to your home screen.</p>
 
 <pre id="output" aria-live="polite">Captured text will appear here automatically.</pre>
 
 <section class="contact-section" aria-label="Contact us">
   <h2>Contact Us</h2>
   <button id="contactBtn">Contact Us</button>
-  <p>For official inquiries, support, adjustments, removal requests, or suggestions to improve this project, please email us at <a href="mailto:blindacademy@gmail.com" style="color:#8ab4ff">blindacademy@gmail.com</a>.</p>
+  <p>For official inquiries, support, adjustments, removal requests, or suggestions, email <a href="mailto:blindacademy@gmail.com" style="color:#8ab4ff">blindacademy@gmail.com</a>.</p>
 </section>
-
 <footer>Blind Voice 254<br>For blind learners, by voice.</footer>
 
 <script>
 const API="https://blind-academy-voice-1.onrender.com";
 const ta=document.getElementById('text'), out=document.getElementById('output'), audio=document.getElementById('audio'), statusEl=document.getElementById('status'), voiceSel=document.getElementById('voiceSelect'), gradeSel=document.getElementById('gradeSelect');
-let deferred=null, dark=true, captured="", timer=null, playing=false, playToken=0;
+let deferred=null, dark=true, captured="", timer=null, playToken=0;
 if(window.pdfjsLib){ pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"; }
-window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;document.getElementById('installBtn').style.display='block';document.getElementById('installHint').textContent='Tap Install App to add Blind Voice 254 to your home screen.';});
-document.getElementById('installBtn').onclick=()=>{if(deferred)deferred.prompt();};
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;});
+document.getElementById('installBtn').onclick=async()=>{
+  if(deferred){ deferred.prompt(); await deferred.userChoice; deferred=null; }
+  else{ out.textContent='Tap browser menu ⋮ (top right) > Install app / Add to Home screen to install Blind Voice 254.'; }
+};
+document.getElementById('contactBtn').onclick=()=>{ window.location.href='mailto:blindacademy@gmail.com?subject=Blind%20Voice%20254%20Inquiry'; };
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 
 function getVoice(){ return voiceSel.value || 'en-KE-AsiliaNeural'; }
 function getLang(){ return getVoice().startsWith('sw-') ? 'sw' : 'en'; }
 function getGrade(){ return parseInt(gradeSel.value||'2'); }
-voiceSel.onchange=()=>{ statusEl.textContent = getLang()==='sw' ? 'Swahili voice selected. AI will answer in Swahili.' : 'English voice selected. AI will answer in English.'; };
+voiceSel.onchange=()=>{ statusEl.textContent = getLang()==='sw' ? 'Swahili voice selected.' : 'English voice selected.'; };
 
-document.getElementById('contactBtn').onclick=()=>{
-  window.location.href='mailto:blindacademy@gmail.com?subject=Blind%20Voice%20254%20Inquiry&body=Hello%20Blind%20Academy%2C%0A%0AI%20am%20writing%20for%3A%0A-%20Official%20inquiries%0A-%20Support%0A-%20Improvements%20to%20this%20project%0A%0AMy%20message%3A%0A';
-};
+async function warmup(){ try{ await fetch(API+'/',{cache:'no-store'}); statusEl.textContent='AI ready.'; }catch(e){ statusEl.textContent='AI warming...'; } }
+warmup(); setInterval(warmup,240000);
 
-async function warmup(){
-  statusEl.textContent='Warming AI...';
-  try{ await fetch(API+'/',{cache:'no-store'}); statusEl.textContent='AI ready. Quick response mode on.'; }
-  catch(e){ statusEl.textContent='AI warming, first question may take longer.'; }
-}
-warmup(); setInterval(warmup, 240000);
-
-function firstSentences(text,n=4){
-  const clean=text.replace(/\s+/g,' ').trim();
-  const parts=clean.match(/[^.!?]+[.!?]+/g) || [clean];
-  return parts.slice(0,n).join(' ').trim();
-}
-function autoCapture(autoPlay){
-  const t=ta.value.trim(); if(!t) return;
-  captured=firstSentences(t,4);
-  out.textContent="Captured for AI (first 3-4 sentences):\n"+captured;
-  if(autoPlay) playFirst(captured);
-}
+function firstSentences(text,n=4){ const clean=text.replace(/\s+/g,' ').trim(); const parts=clean.match(/[^.!?]+[.!?]+/g)||[clean]; return parts.slice(0,n).join(' ').trim(); }
+function autoCapture(autoPlay){ const t=ta.value.trim(); if(!t)return; captured=firstSentences(t,4); out.textContent="Captured:\n"+captured; if(autoPlay) playFirst(captured); }
 ta.addEventListener('input',()=>{ clearTimeout(timer); timer=setTimeout(()=>autoCapture(false),1000); });
 ta.addEventListener('paste',()=>{ setTimeout(()=>autoCapture(true),300); });
 
-function speakPhone(t){
-  try{
-    speechSynthesis.cancel();
-    const u=new SpeechSynthesisUtterance(t);
-    u.rate=1; u.lang=getLang()==='sw'?'sw-KE':'en-KE';
-    const voices=speechSynthesis.getVoices();
-    const v=voices.find(x=>x.lang && x.lang.toLowerCase().startsWith(getLang()));
-    if(v) u.voice=v;
-    speechSynthesis.speak(u);
-    out.textContent='Playing with phone voice:\n'+t;
-  }catch(e){ out.textContent='Voice error: '+e.message+'\n'+t; }
-}
-function chunkText(text, size=800){
-  const chunks=[]; let rest=text.trim();
-  while(rest.length>size){
-    let cut=rest.lastIndexOf('. ', size);
-    if(cut<200) cut=rest.lastIndexOf(' ', size);
-    if(cut<1) cut=size;
-    chunks.push(rest.slice(0,cut+1).trim());
-    rest=rest.slice(cut+1).trim();
-  }
-  if(rest) chunks.push(rest);
-  return chunks;
-}
-function waitAudioEnd(token){
-  return new Promise(resolve=>{
-    audio.onended=()=>resolve();
-    audio.onerror=()=>resolve();
-    setTimeout(()=>resolve(),60000);
-    const iv=setInterval(()=>{ if(token!==playToken){clearInterval(iv); resolve();} },300);
-  });
-}
-async function playFirst(t){
-  if(!t) return;
-  const token=++playToken; playing=true;
-  try{
-    out.textContent='Playing first sentences immediately...\n'+firstSentences(t,4);
-    const res=await fetch(API+'/tts-first',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:t,voice:getVoice(),language:getLang()})});
-    if(!res.ok) throw new Error('TTS failed');
-    const blob=await res.blob();
-    if(blob.size<500) throw new Error('Empty audio');
-    if(token!==playToken) return;
-    audio.src=URL.createObjectURL(blob);
-    await audio.play();
-  }catch(e){
-    if(token===playToken) speakPhone(firstSentences(t,4));
-  }
-  playing=false;
-}
-async function playText(t){
-  if(!t){ out.textContent='Type or upload text first'; return; }
-  const token=++playToken; playing=true;
-  audio.pause(); try{speechSynthesis.cancel();}catch(e){}
-  const chunks=chunkText(t,800);
-  for(let i=0;i<chunks.length;i++){
-    if(token!==playToken) break;
-    try{
-      out.textContent='Playing '+(i+1)+'/'+chunks.length+':\n'+chunks[i].slice(0,400);
-      audio.src=API+'/tts?text='+encodeURIComponent(chunks[i])+'&voice='+encodeURIComponent(getVoice())+'&language='+getLang();
-      await audio.play();
-      await waitAudioEnd(token);
-    }catch(e){
-      try{
-        const res=await fetch(API+'/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:chunks[i],voice:getVoice(),language:getLang()})});
-        if(!res.ok) throw e;
-        const blob=await res.blob();
-        audio.src=URL.createObjectURL(blob);
-        await audio.play();
-        await waitAudioEnd(token);
-      }catch(e2){ speakPhone(chunks[i]); await new Promise(r=>setTimeout(r,1200)); }
-    }
-  }
-  playing=false;
-  if(token===playToken) out.textContent='Finished playing:\n'+t.slice(0,600);
-}
+function speakPhone(t){ try{ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(t); u.lang=getLang()==='sw'?'sw-KE':'en-KE'; const v=speechSynthesis.getVoices().find(x=>x.lang && x.lang.toLowerCase().startsWith(getLang())); if(v)u.voice=v; speechSynthesis.speak(u); out.textContent='Playing with phone voice:\n'+t; }catch(e){ out.textContent='Voice error: '+e.message; } }
+function chunkText(text,size=800){ const chunks=[]; let rest=text.trim(); while(rest.length>size){ let cut=rest.lastIndexOf('. ',size); if(cut<200)cut=rest.lastIndexOf(' ',size); if(cut<1)cut=size; chunks.push(rest.slice(0,cut+1).trim()); rest=rest.slice(cut+1).trim(); } if(rest)chunks.push(rest); return chunks; }
+function waitAudioEnd(token){ return new Promise(resolve=>{ audio.onended=()=>resolve(); audio.onerror=()=>resolve(); setTimeout(()=>resolve(),60000); const iv=setInterval(()=>{ if(token!==playToken){clearInterval(iv);resolve();} },300); }); }
 
-async function downloadMP3(){
-  const t=ta.value.trim()||captured;
-  if(!t){ out.textContent='Type, paste or upload text first, then tap Download MP3.'; return; }
-  const chunks=chunkText(t,800);
-  out.textContent='Preparing MP3 download... 0/'+chunks.length;
-  const blobs=[];
-  try{
-    for(let i=0;i<chunks.length;i++){
-      out.textContent='Preparing MP3 download... '+(i+1)+'/'+chunks.length;
-      const res=await fetch(API+'/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:chunks[i],voice:getVoice(),language:getLang()})});
-      if(!res.ok) throw new Error('TTS failed on part '+(i+1));
-      const b=await res.blob();
-      blobs.push(b);
-    }
-    const full=new Blob(blobs,{type:'audio/mpeg'});
-    const a=document.createElement('a');
-    a.href=URL.createObjectURL(full);
-    a.download='blind-voice-254-notes.mp3';
-    a.click();
-    out.textContent='MP3 downloaded: blind-voice-254-notes.mp3\nYou can listen offline now.';
-  }catch(e){
-    out.textContent='MP3 download failed: '+e.message+'\nRender may be waking, tap again in 20 seconds.';
-  }
-}
+async function playFirst(t){ if(!t)return; const token=++playToken; try{ out.textContent='Playing first sentences...\n'+firstSentences(t,4); const res=await fetch(API+'/tts-first',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:t,voice:getVoice(),language:getLang()})}); if(!res.ok)throw new Error('TTS failed'); const blob=await res.blob(); if(blob.size<500)throw new Error('Empty'); if(token!==playToken)return; audio.src=URL.createObjectURL(blob); await audio.play(); }catch(e){ if(token===playToken)speakPhone(firstSentences(t,4)); } }
+
+async function playText(t){ if(!t){out.textContent='Type or upload text first';return;} const token=++playToken; audio.pause(); try{speechSynthesis.cancel();}catch(e){} const chunks=chunkText(t,800); for(let i=0;i<chunks.length;i++){ if(token!==playToken)break; try{ out.textContent='Playing '+(i+1)+'/'+chunks.length+':\n'+chunks[i].slice(0,400); audio.src=API+'/tts?text='+encodeURIComponent(chunks[i])+'&voice='+encodeURIComponent(getVoice())+'&language='+getLang(); await audio.play(); await waitAudioEnd(token); }catch(e){ try{ const res=await fetch(API+'/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:chunks[i],voice:getVoice(),language:getLang()})}); if(!res.ok)throw e; const blob=await res.blob(); audio.src=URL.createObjectURL(blob); await audio.play(); await waitAudioEnd(token); }catch(e2){ speakPhone(chunks[i]); await new Promise(r=>setTimeout(r,1200)); } } } if(token===playToken)out.textContent='Finished:\n'+t.slice(0,600); }
+
+async function downloadMP3(){ const t=ta.value.trim()||captured; if(!t){out.textContent='Type, paste or upload text first.';return;} const chunks=chunkText(t,800); const blobs=[]; try{ for(let i=0;i<chunks.length;i++){ out.textContent='Preparing MP3... '+(i+1)+'/'+chunks.length; const res=await fetch(API+'/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:chunks[i],voice:getVoice(),language:getLang()})}); if(!res.ok)throw new Error('TTS failed part '+(i+1)); blobs.push(await res.blob()); } const full=new Blob(blobs,{type:'audio/mpeg'}); const a=document.createElement('a'); a.href=URL.createObjectURL(full); a.download='blind-voice-254-notes.mp3'; a.click(); out.textContent='MP3 downloaded: blind-voice-254-notes.mp3'; }catch(e){ out.textContent='MP3 download failed: '+e.message; } }
 document.getElementById('downloadBtn').onclick=downloadMP3;
 
-async function quickAsk(question, context){
-  const start=Date.now();
-  const ctrl=new AbortController();
-  const to=setTimeout(()=>ctrl.abort(),15000);
-  out.textContent='Asking AI... 0s';
-  const tick=setInterval(()=>{ out.textContent='Asking AI... '+Math.floor((Date.now()-start)/1000)+'s'; },1000);
-  const payload={question:question,context:(context||captured||'').slice(0,1200),voice:getVoice(),language:getLang()};
-  try{
-    const res=await fetch(API+'/ask',{method:'POST',headers:{'Content-Type':'application/json'},signal:ctrl.signal,body:JSON.stringify(payload)});
-    clearTimeout(to); clearInterval(tick);
-    if(!res.ok) throw new Error('AI failed');
-    const data=await res.json();
-    const secs=((Date.now()-start)/1000).toFixed(1);
-    out.textContent='Ask AI Answer ('+secs+'s):\n'+data.answer;
-    statusEl.textContent='AI replied in '+secs+'s - playing aloud...';
-    playText(data.answer);
-  }catch(e){
-    clearTimeout(to); clearInterval(tick);
-    out.textContent='AI slow, retrying once...';
-    try{
-      const res2=await fetch(API+'/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
-      const d2=await res2.json();
-      out.textContent='Ask AI Answer:\n'+d2.answer;
-      playText(d2.answer);
-    }catch(e2){ out.textContent='AI error, try again in 20 seconds. Render may be waking.'; }
-  }
-}
+async function quickAsk(question,context){ const start=Date.now(); out.textContent='Asking AI... 0s'; const tick=setInterval(()=>{out.textContent='Asking AI... '+Math.floor((Date.now()-start)/1000)+'s';},1000); const payload={question:question,context:(context||captured||'').slice(0,1200),voice:getVoice(),language:getLang()}; try{ const res=await fetch(API+'/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}); clearInterval(tick); if(!res.ok)throw new Error('AI failed'); const data=await res.json(); out.textContent='Ask AI Answer:\n'+data.answer; playText(data.answer); }catch(e){ clearInterval(tick); out.textContent='AI error, try again in 20 seconds.'; } }
 
 document.getElementById('play').onclick=()=>playText(ta.value.trim()||captured);
 document.getElementById('pauseBtn').onclick=()=>{audio.pause(); speechSynthesis.pause();};
 document.getElementById('resumeBtn').onclick=()=>{audio.play(); speechSynthesis.resume();};
-document.getElementById('stopBtn').onclick=()=>{playToken++; playing=false; audio.pause(); audio.currentTime=0; speechSynthesis.cancel();};
+document.getElementById('stopBtn').onclick=()=>{playToken++; audio.pause(); audio.currentTime=0; speechSynthesis.cancel();};
 
-async function readPDF(file){
-  const buf=await file.arrayBuffer();
-  const pdf=await pdfjsLib.getDocument({data:buf}).promise;
-  let txt='';
-  for(let i=1;i<=pdf.numPages;i++){
-    const page=await pdf.getPage(i);
-    const c=await page.getTextContent();
-    txt+=c.items.map(x=>x.str).join(' ')+'\n';
-  }
-  return txt;
+async function readPDF(file){ const buf=await file.arrayBuffer(); const pdf=await pdfjsLib.getDocument({data:buf}).promise; let txt=''; for(let i=1;i<=pdf.numPages;i++){ const page=await pdf.getPage(i); const c=await page.getTextContent(); txt+=c.items.map(x=>x.str).join(' ')+'\n'; } return txt; }
+
+async function extractViaServer(f){
+  const fd=new FormData(); fd.append('file',f);
+  const r=await fetch(API+'/extract',{method:'POST',body:fd});
+  if(!r.ok) throw new Error('Server extraction failed - is backend updated and awake?');
+  const d=await r.json(); return d.text||'';
 }
+
 document.getElementById('file').onchange=async e=>{
   const f=e.target.files[0]; if(!f)return;
   try{
     out.textContent='Reading '+f.name+'...';
-    if(f.type.startsWith('audio')){
-      audio.src=URL.createObjectURL(f);
-      out.textContent='Audio loaded: '+f.name+' - Tap Play on audio player to listen. Text box stays empty for audio files.';
-      return;
-    }
-    let txt='';
-    const name=f.name.toLowerCase();
+    if(f.type.startsWith('audio')){ audio.src=URL.createObjectURL(f); out.textContent='Audio loaded: '+f.name; return; }
+    let txt=''; const name=f.name.toLowerCase();
     if(name.endsWith('.pdf')){
-      if(!window.pdfjsLib) throw new Error('PDF reader not loaded. Check internet and reload.');
-      txt=await readPDF(f);
-      if(!txt.trim()) throw new Error('No text found in PDF. This may be a scanned image PDF - text cannot be extracted.');
+      try{ txt=await readPDF(f); }catch(err){ txt=''; }
+      if(!txt.trim()) txt=await extractViaServer(f);
+      if(!txt.trim()) throw new Error('No text in PDF. Scanned image PDF needs OCR.');
     }
     else if(name.endsWith('.docx')){
-      if(!window.mammoth) throw new Error('DOCX reader not loaded. Reload page.');
-      const r=await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()});
-      txt=r.value;
+      try{ if(window.mammoth){ const r=await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()}); txt=r.value; } }catch(err){ txt=''; }
+      if(!txt.trim()) txt=await extractViaServer(f);
+      if(!txt.trim()) throw new Error('No text in DOCX.');
     }
-    else {
-      txt=await f.text();
-    }
+    else { txt=await f.text(); if(!txt.trim()) txt=await extractViaServer(f); }
     if(!txt.trim()) throw new Error('File read but no text found.');
-    ta.value=txt;
-    captured=firstSentences(txt,4);
-    out.textContent='Notes loaded: '+f.name+' ('+txt.length+' characters)\n'+txt.slice(0,1000)+'\n\nPlaying first sentences now... Tap Play for full notes, or Download MP3.';
+    ta.value=txt; captured=firstSentences(txt,4);
+    out.textContent='Notes loaded: '+f.name+' ('+txt.length+' chars)\n'+txt.slice(0,1000)+'\n\nPlaying first sentences...';
     playFirst(txt);
-  }catch(err){
-    out.textContent='Upload error for '+f.name+': '+err.message+'\n\nTry a .txt file to test. If .txt works, PDF/DOCX reader is the problem.';
-    statusEl.textContent='Upload failed: '+err.message;
-  }
+  }catch(err){ out.textContent='Upload error for '+f.name+': '+err.message; statusEl.textContent='Upload failed: '+err.message; }
 };
 
-document.getElementById('convertNotes').onclick=()=>{
-  const t=ta.value.trim();
-  if(!t){out.textContent='Conversion not ready: upload or type text first.';return}
-  out.textContent='Converting notes to voice...\n'+t.slice(0,500);
-  playText(t);
-};
+document.getElementById('convertNotes').onclick=()=>{ const t=ta.value.trim(); if(!t){out.textContent='Upload or type text first.';return;} out.textContent='Converting notes to voice...\n'+t.slice(0,500); playText(t); };
 
-async function doBRF(width, name){
-  if(!ta.value.trim()){out.textContent='Upload text first';return}
-  out.textContent='Converting to BRF for '+name+' ('+width+' cells, Grade '+getGrade()+')...';
-  try{
-    const res=await fetch(API+'/brf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:ta.value,width:width,grade:getGrade(),language:getLang()})});
-    if(!res.ok) throw new Error('BRF failed');
-    const data=await res.json();
-    out.textContent='BRF for '+name+' ('+width+' cells) - Language: '+data.language+', Grade: '+data.grade_used+'\n'+data.brf;
-    const blob=new Blob([data.brf],{type:'text/plain'});
-    const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name.replace(/\s+/g,'_')+'.brf'; a.click();
-  }catch(e){out.textContent='BRF error: '+e.message+' - Render may be waking, tap again in 20 seconds.'}
-}
+async function doBRF(width,name){ if(!ta.value.trim()){out.textContent='Upload text first';return;} out.textContent='Converting to BRF for '+name+'...'; try{ const res=await fetch(API+'/brf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:ta.value,width:width,grade:getGrade(),language:getLang()})}); if(!res.ok)throw new Error('BRF failed'); const data=await res.json(); out.textContent='BRF '+name+' Grade '+data.grade_used+'\n'+data.brf; const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([data.brf],{type:'text/plain'})); a.download=name.replace(/\s+/g,'_')+'.brf'; a.click(); }catch(e){ out.textContent='BRF error: '+e.message; } }
 document.getElementById('brfOrbit').onclick=()=>doBRF(20,'Orbit Reader 20');
 document.getElementById('brf14').onclick=()=>doBRF(14,'Focus 14');
 document.getElementById('brf40').onclick=()=>doBRF(40,'Focus 40');
-
-document.getElementById('summaryBtn').onclick=()=>{
-  const t=captured||ta.value.trim(); if(!t){out.textContent='Add text first';return}
-  quickAsk('Summarize this in 3 short sentences, be brief: '+t, t);
-};
-document.getElementById('askBtn').onclick=()=>{
-  const q=document.getElementById('question').value.trim();
-  if(!q){out.textContent='Type a question';return}
-  quickAsk(q, captured||ta.value);
-};
-document.getElementById('themeBtn').onclick=()=>{
-  dark=!dark;
-  document.body.style.background=dark?'#000':'#fff';
-  document.body.style.color=dark?'#fff':'#000';
-};
+document.getElementById('summaryBtn').onclick=()=>{ const t=captured||ta.value.trim(); if(!t){out.textContent='Add text first';return;} quickAsk('Summarize in 3 short sentences: '+t,t); };
+document.getElementById('askBtn').onclick=()=>{ const q=document.getElementById('question').value.trim(); if(!q){out.textContent='Type a question';return;} quickAsk(q,captured||ta.value); };
+document.getElementById('themeBtn').onclick=()=>{ dark=!dark; document.body.style.background=dark?'#000':'#fff'; document.body.style.color=dark?'#fff':'#000'; };
 if(speechSynthesis.onvoiceschanged!==undefined){ speechSynthesis.onvoiceschanged=()=>speechSynthesis.getVoices(); }
 </script>
 </body>
