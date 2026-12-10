@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Blind Academy KE</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#000000">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:#000;color:#fff;min-height:100vh}
+body.light{background:#fff;color:#000}
+header{padding:20px;text-align:center}
+h1{margin:0;font-size:28px}
+.box{max-width:700px;margin:20px auto;padding:20px}
+textarea{width:100%;height:140px;padding:15px;font-size:18px;border-radius:10px;border:2px solid #888;background:transparent;color:inherit}
+select,button,input{width:100%;padding:14px;margin-top:12px;font-size:17px;border-radius:10px}
+button{background:#0066ff;color:#fff;border:none;font-weight:bold}
+.btns{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.btns button{background:#222}
+body.light .btns button{background:#ddd;color:#000}
+label{display:block;margin-top:15px;font-weight:bold}
+.hint{text-align:center;opacity:.8;margin-top:12px}
+footer{text-align:center;padding:20px;opacity:.9}
+a{color:#66aaff}
+</style>
+</head>
+<body>
+<header><h1>Blind Academy KE</h1></header>
+<div class="box">
+<label>Upload Notes (TXT, PDF, DOC)</label>
+<input type="file" id="fileInput" accept=".txt,.pdf,.doc,.docx">
+<button id="installBtn" style="display:none;background:#00aa55">📲 Install App</button>
+<textarea id="text" placeholder="Type, paste, or upload notes here..."></textarea>
+<label>Reader Voice</label>
+<select id="voice">
+  <option value="chilemba">Chilemba</option>
+  <option value="asilia">Asilia - Kenyan English</option>
+  <option value="aria">Aria - US</option>
+  <option value="guy">Guy - US</option>
+  <option value="zuri">Zuri - Kenya</option>
+  <option value="rafiki">Rafiki - Kenya</option>
+  <option value="rema">Rema - Swahili Tanzania</option>
+  <option value="daudi">Daudi - Swahili Tanzania</option>
+</select>
+<label>Speed: <span id="speedVal">1.0</span>x</label>
+<input type="range" id="speed" min="0.5" max="2" step="0.1" value="1">
+<button id="speak">▶ Play</button>
+<div class="btns">
+  <button id="pauseBtn">⏸ Pause</button>
+  <button id="resumeBtn">▶ Resume</button>
+  <button id="stopBtn">⏹ Stop</button>
+</div>
+<button id="summaryBtn" style="background:#aa5500">🤖 AI Summary</button>
+<button id="brfBtn" style="background:#5500aa">Convert to BRF</button>
+<select id="grade">
+  <option value="grade1">Grade 1 - Swahili & English</option>
+  <option value="grade2">Grade 2 - English</option>
+</select>
+<button id="convertGradeBtn" style="background:#006666">Convert BRF to Grade</button>
+<div class="hint">Double-tap anywhere to switch Light / Dark Theme</div>
+</div>
+<footer>
+  <h3>Contact Us</h3>
+  <p>Blind Academy KE<br>Email: support@blindacademy.ke<br>Phone: +254 700 000 000</p>
+</footer>
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+let audio=null,isPaused=false;
+document.getElementById('fileInput').onchange=async e=>{
+  const file=e.target.files[0]; if(!file) return;
+  if(file.name.endsWith('.pdf')){
+    const buf=await file.arrayBuffer();
+    const pdf=await pdfjsLib.getDocument(buf).promise;
+    let txt='';
+    for(let i=1;i<=pdf.numPages;i++){
+      const page=await pdf.getPage(i);
+      const c=await page.getTextContent();
+      txt+=c.items.map(x=>x.str).join(' ')+'\n';
+    }
+    document.getElementById('text').value=txt;
+  }else{
+    document.getElementById('text').value=await file.text();
+  }
+  alert('File loaded: '+file.name);
+};
+document.getElementById('speed').oninput=e=>{
+  document.getElementById('speedVal').textContent=Number(e.target.value).toFixed(1);
+  if(audio) audio.playbackRate=Number(e.target.value);
+};
+document.getElementById('speak').onclick=async()=>{
+  const text=document.getElementById('text').value.trim();
+  const vid=document.getElementById('voice').value;
+  if(!text) return alert('Type or upload text first');
+  if(audio) audio.pause();
+  try{
+    const r=await fetch('https://blind-academy-voice.onrender.com/speak',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:text,voice:vid})});
+    const blob=await r.blob();
+    audio=new Audio(URL.createObjectURL(blob));
+    audio.playbackRate=Number(document.getElementById('speed').value);
+    audio.play(); isPaused=false;
+  }catch(e){alert('Backend error');}
+};
+document.getElementById('pauseBtn').onclick=()=>{if(audio){audio.pause();isPaused=true;}};
+document.getElementById('resumeBtn').onclick=()=>{if(audio&&isPaused){audio.play();isPaused=false;}};
+document.getElementById('stopBtn').onclick=()=>{if(audio){audio.pause();audio.currentTime=0;audio=null;}};
+document.getElementById('summaryBtn').onclick=async()=>{
+  const text=document.getElementById('text').value.trim();
+  if(!text) return alert('Upload text first');
+  try{
+    const r=await fetch('https://blind-academy-voice.onrender.com/summarize',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:text})});
+    const d=await r.json();
+    document.getElementById('text').value=d.summary||d.error||'No summary';
+  }catch(e){alert('AI summary backend not ready yet');}
+};
+async function convertBRF(mode){
+  const text=document.getElementById('text').value.trim();
+  if(!text) return alert('Upload text first');
+  try{
+    const r=await fetch('https://blind-academy-voice.onrender.com/convert-brf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:text,mode:mode,grade:document.getElementById('grade').value})});
+    const d=await r.json();
+    if(d.brf){
+      const a=document.createElement('a');
+      a.href=URL.createObjectURL(new Blob([d.brf],{type:'text/plain'}));
+      a.download='notes.brf'; a.click();
+    }else alert(d.error||'Conversion not ready');
+  }catch(e){alert('BRF backend not ready yet');}
+}
+document.getElementById('brfBtn').onclick=()=>convertBRF('text-to-brf');
+document.getElementById('convertGradeBtn').onclick=()=>convertBRF('brf-to-grade');
+let deferredPrompt;
+window.addEventListener('beforeinstallprompt',e=>{
+  e.preventDefault(); deferredPrompt=e;
+  document.getElementById('installBtn').style.display='block';
+});
+document.getElementById('installBtn').onclick=async()=>{
+  if(deferredPrompt){deferredPrompt.prompt(); await deferredPrompt.userChoice;}
+};
+let lastTap=0;
+document.addEventListener('touchend',()=>{
+  const now=Date.now();
+  if(now-lastTap<300) document.body.classList.toggle('light');
+  lastTap=now;
+});
+document.addEventListener('dblclick',()=>document.body.classList.toggle('light'));
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
