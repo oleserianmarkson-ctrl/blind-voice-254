@@ -6,6 +6,8 @@
 <title>Blind Voice 254</title>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#000000">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
 <style>
@@ -111,17 +113,48 @@ function getGrade(){ return parseInt(gradeSel.value||'2'); }
 async function warmup(){ try{ await fetch(API+'/',{cache:'no-store'}); statusEl.textContent='AI ready.'; }catch(e){ statusEl.textContent='AI warming...'; } }
 warmup(); setInterval(warmup,60000);
 
-function firstSentences(text,n=4){ const c=text.replace(/\s+/g,' ').trim(); const p=c.match(/[^.!?]+[.!?]+/g)||[c]; return p.slice(0,n).join(' ').trim(); }
-function autoCapture(ap){ const t=ta.value.trim(); if(!t)return; captured=firstSentences(t,4); out.textContent="Captured:\n"+captured; if(ap)playFirst(captured); }
+function firstSentences(text,n=10){ const c=text.replace(/\s+/g,' ').trim(); const p=c.match(/[^.!?]+[.!?]+/g)||[c]; return p.slice(0,n).join(' ').trim(); }
+function autoCapture(ap){ const t=ta.value.trim(); if(!t)return; captured=firstSentences(t,10); out.textContent="Captured:\n"+captured; if(ap)playFirst(captured); }
 ta.addEventListener('input',()=>{ clearTimeout(timer); timer=setTimeout(()=>autoCapture(false),800); });
 ta.addEventListener('paste',()=>{ setTimeout(()=>autoCapture(true),250); });
 
 function chunkText(text,size=1000){ const ch=[]; let r=text.trim(); while(r.length>size){ let cut=r.lastIndexOf('. ',size); if(cut<200)cut=r.lastIndexOf(' ',size); if(cut<1)cut=size; ch.push(r.slice(0,cut+1).trim()); r=r.slice(cut+1).trim(); } if(r)ch.push(r); return ch; }
 function waitEnd(token){ return new Promise(res=>{ audio.onended=()=>res(); audio.onerror=()=>res(); setTimeout(()=>res(),60000); const iv=setInterval(()=>{ if(token!==playToken){clearInterval(iv);res();} },250); }); }
 
-async function playFirst(t){ if(!t)return; const token=++playToken; try{ out.textContent='Playing...\n'+firstSentences(t,4); const res=await fetch(API+'/tts-first',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:t,voice:getVoice(),language:getLang()})}); if(!res.ok)throw new Error('TTS failed'); const b=await res.blob(); if(b.size<500)throw new Error('Empty'); if(token!==playToken)return; audio.src=URL.createObjectURL(b); await audio.play(); }catch(e){ if(token===playToken) out.textContent='Voice loading, tap Play again in 10s.'; } }
+async function playFirst(t){
+  if(!t)return; const token=++playToken;
+  try{
+    out.textContent='Playing...\n'+firstSentences(t,10);
+    const res=await fetch(API+'/tts-first',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:t,voice:getVoice(),language:getLang()})});
+    if(!res.ok)throw new Error('TTS failed');
+    const b=await res.blob(); if(b.size<500)throw new Error('Empty');
+    if(token!==playToken)return;
+    audio.src=URL.createObjectURL(b); await audio.play();
+  }catch(e){ if(token===playToken) out.textContent='Voice loading, tap Play again in 10s.'; }
+}
 
-async function playText(t){ if(!t){out.textContent='Type or upload text first';return;} const token=++playToken; audio.pause(); const chunks=chunkText(t,1000); for(let i=0;i<chunks.length;i++){ if(token!==playToken)break; try{ out.textContent='Playing '+(i+1)+'/'+chunks.length+'\n'+chunks[i].slice(0,400); const res=await fetch(API+'/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:chunks[i],voice:getVoice(),language:getLang()})}); if(!res.ok)throw new Error('TTS failed'); const blob=await res.blob(); audio.src=URL.createObjectURL(blob); await audio.play(); await waitEnd(token); }catch(e){ out.textContent='Voice failed part '+(i+1)+', tap Play again.'; break; } } }
+async function playText(t){
+  if(!t){out.textContent='Type or upload text first';return;}
+  const token=++playToken; audio.pause();
+  const chunks=chunkText(t,1000);
+  async function fetchChunk(i){
+    const res=await fetch(API+'/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:chunks[i],voice:getVoice(),language:getLang()})});
+    if(!res.ok) throw new Error('TTS failed');
+    return await res.blob();
+  }
+  try{
+    let nextPromise=fetchChunk(0);
+    for(let i=0;i<chunks.length;i++){
+      if(token!==playToken)break;
+      out.textContent='Playing '+(i+1)+'/'+chunks.length+'\n'+chunks[i].slice(0,400);
+      const blob=await nextPromise;
+      if(i+1<chunks.length) nextPromise=fetchChunk(i+1);
+      audio.src=URL.createObjectURL(blob);
+      await audio.play();
+      await waitEnd(token);
+    }
+  }catch(e){ out.textContent='Voice failed, tap Play again.'; }
+}
 
 async function downloadMP3(){ const t=ta.value.trim()||captured; if(!t){out.textContent='Upload text first.';return;} const chunks=chunkText(t,1000); const blobs=[]; try{ for(let i=0;i<chunks.length;i++){ out.textContent='Preparing MP3 '+(i+1)+'/'+chunks.length; const res=await fetch(API+'/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:chunks[i],voice:getVoice(),language:getLang()})}); if(!res.ok)throw new Error('Failed'); blobs.push(await res.blob()); } const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(blobs,{type:'audio/mpeg'})); a.download='blind-voice-254-notes.mp3'; a.click(); out.textContent='MP3 downloaded.'; }catch(e){ out.textContent='MP3 failed: '+e.message; } }
 document.getElementById('downloadBtn').onclick=downloadMP3;
@@ -139,7 +172,7 @@ async function quickAsk(q,ctx){
     playText(d.answer);
   }catch(e){
     clearInterval(tick);
-    out.textContent='AI error: '+e.message+'\n\nIf error mentions API key/model, check Render Environment GROQ_API_KEY and Logs.';
+    out.textContent='AI error: '+e.message;
   }
 }
 
@@ -150,52 +183,43 @@ document.getElementById('stopBtn').onclick=()=>{playToken++; audio.pause(); audi
 
 async function readPDF(f){ const buf=await f.arrayBuffer(); const pdf=await pdfjsLib.getDocument({data:buf}).promise; let txt=''; for(let i=1;i<=pdf.numPages;i++){ const p=await pdf.getPage(i); const c=await p.getTextContent(); txt+=c.items.map(x=>x.str).join(' ')+'\n'; } return txt; }
 
-async function extractViaServer(f){
-  for(let attempt=1; attempt<=2; attempt++){
-    try{
-      const fd=new FormData(); fd.append('file',f);
-      const r=await fetch(API+'/extract',{method:'POST',body:fd});
-      if(r.ok){ const d=await r.json(); if(d.text && d.text.trim()) return d.text; }
-      out.textContent='Server extract attempt '+attempt+' gave no text (status '+r.status+'), retrying...';
-    }catch(err){
-      out.textContent='Server extract attempt '+attempt+' error: '+err.message+'\nBackend may be waking, retrying in 5s...';
-    }
-    if(attempt===1) await new Promise(r=>setTimeout(r,5000));
-  }
-  return '';
-}
-
 document.getElementById('file').onchange=async e=>{
   const f=e.target.files[0]; if(!f)return;
   try{
-    out.textContent='File selected: '+f.name+'\nSending to server to extract text...';
+    out.textContent='Loading notes...';
     ta.scrollIntoView({behavior:'smooth'});
     if(f.type.startsWith('audio')){
       audio.src=URL.createObjectURL(f);
       out.textContent='Audio loaded: '+f.name;
       return;
     }
-    let txt=await extractViaServer(f);
-    if(!txt.trim()){
-      const name=f.name.toLowerCase();
-      if(name.endsWith('.pdf')){
-        try{ txt=await readPDF(f); }catch(err){}
-      }else if(name.endsWith('.docx')){
-        try{ const r=await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()}); txt=r.value; }catch(err){}
-      }else{
-        txt=await f.text();
-      }
+    let txt='';
+    const name=f.name.toLowerCase();
+    if(name.endsWith('.pdf')){
+      try{ txt=await readPDF(f); }catch(err){}
+    }else if(name.endsWith('.docx')){
+      try{ const r=await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()}); txt=r.value; }catch(err){}
+    }else{
+      txt=await f.text();
     }
-    if(!txt.trim()) throw new Error('No text extracted from '+f.name+'. If PDF is scanned image, it needs OCR. Try a text PDF/TXT/DOCX. Check backend /extract is awake.');
+    if(!txt.trim()){
+      try{
+        const fd=new FormData(); fd.append('file',f);
+        const r=await fetch(API+'/extract',{method:'POST',body:fd});
+        if(r.ok){ const d=await r.json(); txt=d.text||''; }
+      }catch(err){}
+    }
+    if(!txt.trim()) throw new Error('No text found in '+f.name+'. If PDF is scanned image, it needs OCR. Try a text PDF/TXT/DOCX.');
     ta.value=txt;
     ta.dispatchEvent(new Event('input',{bubbles:true}));
-    captured=firstSentences(txt,4);
-    out.textContent='Notes loaded in edit box: '+f.name+' ('+txt.length+' chars)\n'+txt.slice(0,1000)+'\n\nTap Play to listen to full notes.';
+    const clean=txt.replace(/\s+/g,' ').trim();
+    const parts=clean.match(/[^.!?]+[.!?]+/g)||[clean];
+    captured=parts.slice(0,10).join(' ').trim();
+    out.textContent='Notes loaded: '+f.name+'\n'+captured;
     ta.focus();
     playFirst(txt);
   }catch(err){
-    out.textContent='Upload error for '+f.name+': '+err.message;
-    statusEl.textContent='Upload failed: '+err.message;
+    out.textContent='Upload error: '+err.message;
   }
   e.target.value='';
 };
