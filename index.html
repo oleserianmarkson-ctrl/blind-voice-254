@@ -13,7 +13,7 @@ body{background:#000;color:#fff;font-family:sans-serif;padding:16px;margin:0}
 textarea,input{width:100%;background:#111;color:#fff;border:1px solid #666;padding:12px;font-size:17px;box-sizing:border-box}
 textarea{height:160px}
 button{width:100%;padding:15px;margin:7px 0;font-size:17px;border-radius:10px;border:0;background:#222;color:#fff}
-#play{background:#0a7d33} #installBtn{background:#0057ff} #askBtn{background:#7a3cff}
+#play{background:#0a7d33} #installBtn{background:#0057ff} #askBtn{background:#7a3cff} #contactBtn{background:#b8860b}
 pre{background:#111;padding:12px;white-space:pre-wrap}
 footer{margin-top:24px;font-size:14px;text-align:center}
 </style>
@@ -29,14 +29,17 @@ footer{margin-top:24px;font-size:14px;text-align:center}
 <input type="file" id="file" accept=".txt,.md,.pdf,.docx,audio/*">
 <audio id="audio" controls style="width:100%;margin-top:8px"></audio>
 <button id="convertNotes">Convert Notes</button>
-<button id="brfBtn">Convert to BRF</button>
+<button id="brfOrbit">Convert to BRF - Orbit Reader 20</button>
+<button id="brf14">Convert to BRF - Focus 14</button>
+<button id="brf40">Convert to BRF - Focus 40</button>
 <button id="summaryBtn">AI Summary</button>
 <input id="question" placeholder="Ask AI a question about the captured text...">
 <button id="askBtn">Ask AI - Quick</button>
 <button id="themeBtn">Theme</button>
+<button id="contactBtn">Contact Us</button>
 <button id="installBtn" style="display:none">Install App</button>
 <pre id="output">Captured text will appear here automatically.</pre>
-<footer>Contact Us<br><a href="mailto:blindacademy@gmail.com" style="color:#8ab4ff">blindacademy@gmail.com</a><br>For professional inquiries, support, adjustment or removal requests.</footer>
+<footer>Contact Us<br><a href="mailto:blindacademy@gmail.com" style="color:#8ab4ff">blindacademy@gmail.com</a><br>For official inquiries, support, adjustments, removal requests, or suggestions to improve this project, please email us.</footer>
 
 <script>
 const API="https://blind-academy-voice-1.onrender.com";
@@ -48,7 +51,10 @@ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;
 document.getElementById('installBtn').onclick=()=>{if(deferred)deferred.prompt()};
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 
-// Pre-warm Render so AI replies in 3-4 seconds, not 30 seconds
+document.getElementById('contactBtn').onclick=()=>{
+  window.location.href='mailto:blindacademy@gmail.com?subject=Blind%20Voice%20254%20Inquiry&body=Hello%20Blind%20Academy%2C%0A%0AI%20am%20writing%20for%3A%0A-%20Official%20inquiries%0A-%20Support%0A-%20Improvements%20to%20this%20project%0A%0AMy%20message%3A%0A';
+};
+
 async function warmup(){
   statusEl.textContent='Warming AI...';
   try{ await fetch(API+'/',{cache:'no-store'}); statusEl.textContent='AI ready. Quick response mode on.'; }
@@ -77,19 +83,13 @@ async function quickAsk(question, context){
   out.textContent='Asking AI... 0s';
   const tick=setInterval(()=>{ out.textContent='Asking AI... '+Math.floor((Date.now()-start)/1000)+'s'; },1000);
   try{
-    const res=await fetch(API+'/ask',{
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      signal:ctrl.signal,
-      body:JSON.stringify({question:question,context:(context||captured||'').slice(0,1200)})
-    });
+    const res=await fetch(API+'/ask',{method:'POST',headers:{'Content-Type':'application/json'},signal:ctrl.signal,body:JSON.stringify({question:question,context:(context||captured||'').slice(0,1200)})});
     clearTimeout(to); clearInterval(tick);
     if(!res.ok) throw new Error('AI failed');
     const data=await res.json();
     const secs=((Date.now()-start)/1000).toFixed(1);
     out.textContent='Ask AI Answer ('+secs+'s):\n'+data.answer;
     statusEl.textContent='AI replied in '+secs+'s';
-    return data.answer;
   }catch(e){
     clearTimeout(to); clearInterval(tick);
     out.textContent='AI slow, retrying once...';
@@ -99,21 +99,33 @@ async function quickAsk(question, context){
   }
 }
 
+function speakPhone(t){
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(t);
+  u.rate=1; u.lang='en-KE';
+  speechSynthesis.speak(u);
+  out.textContent='Playing with phone voice (Render waking):\n'+t;
+}
 async function playText(t){
-  if(!t) return;
+  if(!t){ out.textContent='Type or upload text first'; return; }
+  out.textContent='Loading voice...';
   try{
-    const res=await fetch(API+'/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:t,voice:'en-KE-ChilembaNeural'})});
+    const ctrl=new AbortController();
+    const to=setTimeout(()=>ctrl.abort(),15000);
+    const res=await fetch(API+'/tts',{method:'POST',headers:{'Content-Type':'application/json'},signal:ctrl.signal,body:JSON.stringify({text:t,voice:'en-KE-AsilaNeural'})});
+    clearTimeout(to);
     if(!res.ok) throw new Error('TTS failed');
     const blob=await res.blob();
+    if(blob.size<1000) throw new Error('Empty audio');
     audio.src=URL.createObjectURL(blob);
-    audio.play();
+    await audio.play();
     out.textContent='Playing captured sentences:\n'+t;
-  }catch(e){ out.textContent='Voice error: '+e.message; }
+  }catch(e){ speakPhone(t); }
 }
 document.getElementById('play').onclick=()=>playText(ta.value.trim()||captured);
-document.getElementById('pauseBtn').onclick=()=>audio.pause();
-document.getElementById('resumeBtn').onclick=()=>audio.play();
-document.getElementById('stopBtn').onclick=()=>{audio.pause();audio.currentTime=0};
+document.getElementById('pauseBtn').onclick=()=>{audio.pause(); speechSynthesis.pause();};
+document.getElementById('resumeBtn').onclick=()=>{audio.play(); speechSynthesis.resume();};
+document.getElementById('stopBtn').onclick=()=>{audio.pause(); audio.currentTime=0; speechSynthesis.cancel();};
 
 async function readPDF(file){
   const buf=await file.arrayBuffer();
@@ -145,31 +157,31 @@ document.getElementById('convertNotes').onclick=()=>{
   out.textContent='Notes ready:\n'+ta.value.slice(0,2000);
 };
 
-document.getElementById('brfBtn').onclick=async()=>{
+async function doBRF(width, name){
   if(!ta.value.trim()){out.textContent='Upload text first';return}
-  const choice=prompt('Choose format:\n1 = 20-cell\n2 = Focus 14\n3 = Focus 40\nType 1, 2, or 3');
-  const width=choice==='2'?14:choice==='3'?40:20;
-  out.textContent='Converting to BRF...';
+  out.textContent='Converting to BRF for '+name+' ('+width+' cells)...';
   try{
     const res=await fetch(API+'/brf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:ta.value,width:width,grade:2})});
+    if(!res.ok) throw new Error('BRF failed');
     const data=await res.json();
-    out.textContent=data.brf;
+    out.textContent='BRF for '+name+' ('+width+' cells):\n'+data.brf;
     const blob=new Blob([data.brf],{type:'text/plain'});
-    const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='notes.brf'; a.click();
-  }catch(e){out.textContent='BRF error: '+e.message}
-};
+    const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name.replace(/\s+/g,'_')+'.brf'; a.click();
+  }catch(e){out.textContent='BRF error: '+e.message+' - Render may be waking, tap again in 20 seconds.'}
+}
+document.getElementById('brfOrbit').onclick=()=>doBRF(20,'Orbit Reader 20');
+document.getElementById('brf14').onclick=()=>doBRF(14,'Focus 14');
+document.getElementById('brf40').onclick=()=>doBRF(40,'Focus 40');
 
 document.getElementById('summaryBtn').onclick=()=>{
   const t=captured||ta.value.trim(); if(!t){out.textContent='Add text first';return}
   quickAsk('Summarize this in 3 short sentences, be brief: '+t, t);
 };
-
 document.getElementById('askBtn').onclick=()=>{
   const q=document.getElementById('question').value.trim();
   if(!q){out.textContent='Type a question';return}
   quickAsk(q, captured||ta.value);
 };
-
 document.getElementById('themeBtn').onclick=()=>{
   dark=!dark;
   document.body.style.background=dark?'#000':'#fff';
