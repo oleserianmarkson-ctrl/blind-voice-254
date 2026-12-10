@@ -6,76 +6,138 @@
 <title>Blind Voice 254</title>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#000000">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
 <style>
 body{background:#000;color:#fff;font-family:sans-serif;padding:16px;margin:0}
-h1{font-size:24px} textarea,input{width:100%;background:#111;color:#fff;border:1px solid #666;padding:12px;font-size:17px;box-sizing:border-box}
-textarea{height:160px} button{width:100%;padding:15px;margin:7px 0;font-size:17px;border-radius:10px;border:0;background:#222;color:#fff}
-#play{background:#0a7d33} #install{background:#0057ff}
+textarea,input{width:100%;background:#111;color:#fff;border:1px solid #666;padding:12px;font-size:17px;box-sizing:border-box}
+textarea{height:160px}
+button{width:100%;padding:15px;margin:7px 0;font-size:17px;border-radius:10px;border:0;background:#222;color:#fff}
+#play{background:#0a7d33} #installBtn{background:#0057ff} #askBtn{background:#7a3cff}
 pre{background:#111;padding:12px;white-space:pre-wrap}
 footer{margin-top:24px;font-size:14px;text-align:center}
 </style>
 </head>
 <body>
 <h1>Blind Voice 254</h1>
-
-<textarea id="text" placeholder="Type, paste, or upload text here..."></textarea>
-
+<p id="status">AI ready. Quick response mode on.</p>
+<textarea id="text" placeholder="Type, paste, or upload PDF, TXT, DOCX here..."></textarea>
 <button id="play">Play</button>
-<button id="pause">Pause</button>
-<button id="resume">Resume</button>
-<button id="stop">Stop</button>
-
-<input type="file" id="file" accept=".txt,.md,audio/*">
+<button id="pauseBtn">Pause</button>
+<button id="resumeBtn">Resume</button>
+<button id="stopBtn">Stop</button>
+<input type="file" id="file" accept=".txt,.md,.pdf,.docx,audio/*">
 <audio id="audio" controls style="width:100%;margin-top:8px"></audio>
-
 <button id="convertNotes">Convert Notes</button>
 <button id="brfBtn">Convert to BRF</button>
 <button id="summaryBtn">AI Summary</button>
-
-<input id="question" placeholder="Ask AI a question about the text...">
-<button id="askBtn">Ask AI</button>
-
+<input id="question" placeholder="Ask AI a question about the captured text...">
+<button id="askBtn">Ask AI - Quick</button>
 <button id="themeBtn">Theme</button>
 <button id="installBtn" style="display:none">Install App</button>
-
-<pre id="output"></pre>
-
-<footer>
-Contact Us<br>
-<a href="mailto:blindacademy@gmail.com" style="color:#8ab4ff">blindacademy@gmail.com</a><br>
-For professional inquiries, support, adjustment or removal requests.
-</footer>
+<pre id="output">Captured text will appear here automatically.</pre>
+<footer>Contact Us<br><a href="mailto:blindacademy@gmail.com" style="color:#8ab4ff">blindacademy@gmail.com</a><br>For professional inquiries, support, adjustment or removal requests.</footer>
 
 <script>
-const ta=document.getElementById('text'), out=document.getElementById('output');
-let deferred=null, dark=true;
+const API="https://blind-academy-voice-1.onrender.com";
+const ta=document.getElementById('text'), out=document.getElementById('output'), audio=document.getElementById('audio'), statusEl=document.getElementById('status');
+let deferred=null, dark=true, captured="", timer=null;
+if(window.pdfjsLib){ pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"; }
 
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;document.getElementById('installBtn').style.display='block'});
 document.getElementById('installBtn').onclick=()=>{if(deferred)deferred.prompt()};
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 
-function speakText(){
-  speechSynthesis.cancel();
-  const t=ta.value.trim();
-  if(!t){alert('Type or upload text first');return}
-  const parts=t.match(/[^.!?]+[.!?]*/g)||[t];
-  parts.forEach(p=>{
-    const u=new SpeechSynthesisUtterance(p.trim());
-    u.lang='en-US'; u.rate=1; u.pitch=1;
-    speechSynthesis.speak(u);
-  });
+// Pre-warm Render so AI replies in 3-4 seconds, not 30 seconds
+async function warmup(){
+  statusEl.textContent='Warming AI...';
+  try{ await fetch(API+'/',{cache:'no-store'}); statusEl.textContent='AI ready. Quick response mode on.'; }
+  catch(e){ statusEl.textContent='AI warming, first question may take longer.'; }
 }
-document.getElementById('play').onclick=speakText;
-document.getElementById('pause').onclick=()=>speechSynthesis.pause();
-document.getElementById('resume').onclick=()=>speechSynthesis.resume();
-document.getElementById('stop').onclick=()=>speechSynthesis.cancel();
-speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged=()=>speechSynthesis.getVoices();
+warmup(); setInterval(warmup, 240000);
 
+function firstSentences(text,n=4){
+  const clean=text.replace(/\s+/g,' ').trim();
+  const parts=clean.match(/[^.!?]+[.!?]+/g) || [clean];
+  return parts.slice(0,n).join(' ').trim();
+}
+function autoCapture(autoPlay){
+  const t=ta.value.trim(); if(!t) return;
+  captured=firstSentences(t,4);
+  out.textContent="Captured for AI (first 3-4 sentences):\n"+captured;
+  if(autoPlay) playText(captured);
+}
+ta.addEventListener('input',()=>{ clearTimeout(timer); timer=setTimeout(()=>autoCapture(false),1000); });
+ta.addEventListener('paste',()=>{ setTimeout(()=>autoCapture(true),300); });
+
+async function quickAsk(question, context){
+  const start=Date.now();
+  const ctrl=new AbortController();
+  const to=setTimeout(()=>ctrl.abort(),10000);
+  out.textContent='Asking AI... 0s';
+  const tick=setInterval(()=>{ out.textContent='Asking AI... '+Math.floor((Date.now()-start)/1000)+'s'; },1000);
+  try{
+    const res=await fetch(API+'/ask',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      signal:ctrl.signal,
+      body:JSON.stringify({question:question,context:(context||captured||'').slice(0,1200)})
+    });
+    clearTimeout(to); clearInterval(tick);
+    if(!res.ok) throw new Error('AI failed');
+    const data=await res.json();
+    const secs=((Date.now()-start)/1000).toFixed(1);
+    out.textContent='Ask AI Answer ('+secs+'s):\n'+data.answer;
+    statusEl.textContent='AI replied in '+secs+'s';
+    return data.answer;
+  }catch(e){
+    clearTimeout(to); clearInterval(tick);
+    out.textContent='AI slow, retrying once...';
+    const res2=await fetch(API+'/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:question,context:(context||captured||'').slice(0,1200)})});
+    const d2=await res2.json();
+    out.textContent='Ask AI Answer:\n'+d2.answer;
+  }
+}
+
+async function playText(t){
+  if(!t) return;
+  try{
+    const res=await fetch(API+'/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:t,voice:'en-KE-ChilembaNeural'})});
+    if(!res.ok) throw new Error('TTS failed');
+    const blob=await res.blob();
+    audio.src=URL.createObjectURL(blob);
+    audio.play();
+    out.textContent='Playing captured sentences:\n'+t;
+  }catch(e){ out.textContent='Voice error: '+e.message; }
+}
+document.getElementById('play').onclick=()=>playText(ta.value.trim()||captured);
+document.getElementById('pauseBtn').onclick=()=>audio.pause();
+document.getElementById('resumeBtn').onclick=()=>audio.play();
+document.getElementById('stopBtn').onclick=()=>{audio.pause();audio.currentTime=0};
+
+async function readPDF(file){
+  const buf=await file.arrayBuffer();
+  const pdf=await pdfjsLib.getDocument({data:buf}).promise;
+  let txt='';
+  for(let i=1;i<=pdf.numPages;i++){
+    const page=await pdf.getPage(i);
+    const c=await page.getTextContent();
+    txt+=c.items.map(x=>x.str).join(' ')+'\n';
+  }
+  return txt;
+}
 document.getElementById('file').onchange=async e=>{
   const f=e.target.files[0]; if(!f)return;
-  if(f.type.startsWith('audio')) document.getElementById('audio').src=URL.createObjectURL(f);
-  else ta.value=await f.text();
-  out.textContent='Loaded: '+f.name;
+  try{
+    out.textContent='Reading '+f.name+'...';
+    if(f.type.startsWith('audio')){ audio.src=URL.createObjectURL(f); out.textContent='Audio loaded: '+f.name; return; }
+    let txt='';
+    if(f.name.toLowerCase().endsWith('.pdf')) txt=await readPDF(f);
+    else if(f.name.toLowerCase().endsWith('.docx')){ const r=await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()}); txt=r.value; }
+    else txt=await f.text();
+    ta.value=txt;
+    autoCapture(true);
+  }catch(err){ out.textContent='Upload error: '+err.message; }
 };
 
 document.getElementById('convertNotes').onclick=()=>{
@@ -83,36 +145,29 @@ document.getElementById('convertNotes').onclick=()=>{
   out.textContent='Notes ready:\n'+ta.value.slice(0,2000);
 };
 
-const brfMap={a:'a',b:'ab',c:'abc',d:'abcd',e:'e',f:'ef',g:'efg',h:'efgh',i:'ei',j:'eij',k:'k',l:'kl',m:'klm',n:'klmn',o:'ko',p:'klp',q:'klpq',r:'klr',s:'s',t:'st',u:'u',v:'uv',w:'eiw',x:'ks',y:'ksu',z:'ksuz',' ':' '};
-function toBRF(text,cells){
-  let lines=text.toLowerCase().split('').map(c=>brfMap[c]||'').join('');
-  let res=''; for(let i=0;i<lines.length;i+=cells) res+=lines.slice(i,i+cells)+'\n';
-  return res;
-}
-document.getElementById('brfBtn').onclick=()=>{
+document.getElementById('brfBtn').onclick=async()=>{
   if(!ta.value.trim()){out.textContent='Upload text first';return}
-  const choice=prompt('Choose Braille format:\n1 = 20-cell\n2 = Focus 14\n3 = Focus 40\nType 1, 2, or 3');
-  const cells=choice==='2'?14:choice==='3'?40:20;
-  const brf=toBRF(ta.value,cells);
-  out.textContent=brf;
-  const blob=new Blob([brf],{type:'text/plain'});
-  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='notes.brf'; a.click();
+  const choice=prompt('Choose format:\n1 = 20-cell\n2 = Focus 14\n3 = Focus 40\nType 1, 2, or 3');
+  const width=choice==='2'?14:choice==='3'?40:20;
+  out.textContent='Converting to BRF...';
+  try{
+    const res=await fetch(API+'/brf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:ta.value,width:width,grade:2})});
+    const data=await res.json();
+    out.textContent=data.brf;
+    const blob=new Blob([data.brf],{type:'text/plain'});
+    const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='notes.brf'; a.click();
+  }catch(e){out.textContent='BRF error: '+e.message}
 };
 
 document.getElementById('summaryBtn').onclick=()=>{
-  const t=ta.value.trim();
-  if(!t){out.textContent='Add text first';return}
-  const sents=t.match(/[^.!?]+[.!?]*/g)||[];
-  out.textContent='AI Summary:\n'+sents.slice(0,3).join(' ');
+  const t=captured||ta.value.trim(); if(!t){out.textContent='Add text first';return}
+  quickAsk('Summarize this in 3 short sentences, be brief: '+t, t);
 };
 
 document.getElementById('askBtn').onclick=()=>{
-  const q=document.getElementById('question').value.trim().toLowerCase();
-  const t=ta.value.trim();
-  if(!q||!t){out.textContent='Type text and a question';return}
-  const sents=t.match(/[^.!?]+[.!?]*/g)||[];
-  const hit=sents.find(s=>s.toLowerCase().includes(q.split(' ')[0]))||sents[0]||'No answer found in text.';
-  out.textContent='Ask AI Answer:\n'+hit;
+  const q=document.getElementById('question').value.trim();
+  if(!q){out.textContent='Type a question';return}
+  quickAsk(q, captured||ta.value);
 };
 
 document.getElementById('themeBtn').onclick=()=>{
