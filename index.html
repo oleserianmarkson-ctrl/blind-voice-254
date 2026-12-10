@@ -9,47 +9,106 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
 <style>
-body{background:#000;color:#fff;font-family:sans-serif;padding:16px;margin:0}
-textarea,input{width:100%;background:#111;color:#fff;border:1px solid #666;padding:12px;font-size:17px;box-sizing:border-box}
-textarea{height:160px}
-button{width:100%;padding:15px;margin:7px 0;font-size:17px;border-radius:10px;border:0;background:#222;color:#fff}
+*{box-sizing:border-box}
+body{background:#000;color:#fff;font-family:system-ui,sans-serif;padding:16px;margin:0;line-height:1.5}
+h1{margin:4px 0 6px;font-size:28px}
+h2{font-size:19px;margin:0 0 10px}
+#status{background:#111;border:1px solid #333;padding:10px 12px;border-radius:10px;font-size:15px;margin-bottom:12px}
+label{display:block;margin:14px 0 6px;font-weight:700;font-size:16px}
+textarea,input,select{width:100%;background:#111;color:#fff;border:1px solid #666;padding:13px;font-size:17px;border-radius:10px}
+textarea{height:170px;resize:vertical}
+select{margin-bottom:4px}
+button{width:100%;padding:16px;margin:7px 0;font-size:17px;font-weight:700;border-radius:12px;border:0;background:#222;color:#fff;cursor:pointer}
+button:active{transform:scale(.99)}
+button:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #8ab4ff;outline-offset:2px}
 #play{background:#0a7d33} #installBtn{background:#0057ff} #askBtn{background:#7a3cff} #contactBtn{background:#b8860b}
-pre{background:#111;padding:12px;white-space:pre-wrap}
-footer{margin-top:24px;font-size:14px;text-align:center}
+#convertNotes{background:#0b6e6e}
+.brf-group{display:grid;gap:0}
+pre{background:#111;border:1px solid #333;padding:14px;white-space:pre-wrap;border-radius:10px;min-height:90px;font-size:16px;margin-top:14px}
+footer{margin-top:18px;font-size:14px;text-align:center;color:#ccc}
+.contact-section{margin-top:28px;padding:20px 14px;border:2px solid #444;border-radius:14px;background:#0d0d0d;text-align:center}
+.contact-section p{margin:10px 0 0;color:#ddd}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 </style>
 </head>
 <body>
 <h1>Blind Voice 254</h1>
-<p id="status">AI ready. Quick response mode on.</p>
+<p id="status" role="status" aria-live="polite">AI ready. Quick response mode on.</p>
+
+<label for="voiceSelect">Choose Voice - English or Swahili</label>
+<select id="voiceSelect" aria-label="Choose voice">
+  <optgroup label="English - Kenya">
+    <option value="en-KE-AsiliaNeural" selected>Asilia - Kenyan English (Female)</option>
+    <option value="en-KE-ChilembaNeural">Chilemba - Kenyan English (Male)</option>
+  </optgroup>
+  <optgroup label="English - USA">
+    <option value="en-US-GuyNeural">Guy - US English (Male)</option>
+    <option value="en-US-AriaNeural">Aria - US English (Female)</option>
+  </optgroup>
+  <optgroup label="Swahili - Kenya">
+    <option value="sw-KE-ZuriNeural">Zuri - Kenyan Swahili (Female)</option>
+    <option value="sw-KE-RafikiNeural">Rafiki - Kenyan Swahili (Male)</option>
+  </optgroup>
+  <optgroup label="Swahili - Tanzania">
+    <option value="sw-TZ-RehemaNeural">Rehema - Tanzanian Swahili (Female)</option>
+    <option value="sw-TZ-DaudiNeural">Daudi - Tanzanian Swahili (Male)</option>
+  </optgroup>
+</select>
+<p style="margin:4px 0 0;color:#bbb;font-size:14px">Swahili voice = AI answers in Swahili. English voice = AI answers in English.</p>
+
+<label for="text">Study Notes - Type, Paste or Upload</label>
 <textarea id="text" placeholder="Type, paste, or upload PDF, TXT, DOCX here..."></textarea>
-<button id="play">Play</button>
-<button id="pauseBtn">Pause</button>
-<button id="resumeBtn">Resume</button>
+
+<button id="play" aria-label="Play notes aloud">▶ Play</button>
+<div class="row2">
+  <button id="pauseBtn">Pause</button>
+  <button id="resumeBtn">Resume</button>
+</div>
 <button id="stopBtn">Stop</button>
+
+<label for="file">Upload Notes</label>
 <input type="file" id="file" accept=".txt,.md,.pdf,.docx,audio/*">
-<audio id="audio" controls style="width:100%;margin-top:8px"></audio>
-<button id="convertNotes">Convert Notes</button>
-<button id="brfOrbit">Convert to BRF - Orbit Reader 20</button>
-<button id="brf14">Convert to BRF - Focus 14</button>
-<button id="brf40">Convert to BRF - Focus 40</button>
+<audio id="audio" controls style="width:100%;margin-top:10px" aria-label="Audio player"></audio>
+
+<button id="convertNotes">Convert Notes to Voice</button>
+
+<div class="brf-group" aria-label="Braille conversion">
+  <button id="brfOrbit">Convert to BRF - Orbit Reader 20</button>
+  <button id="brf14">Convert to BRF - Focus 14</button>
+  <button id="brf40">Convert to BRF - Focus 40</button>
+</div>
+
 <button id="summaryBtn">AI Summary</button>
+
+<label for="question">Ask AI a Question</label>
 <input id="question" placeholder="Ask AI a question about the captured text...">
 <button id="askBtn">Ask AI - Quick</button>
+
 <button id="themeBtn">Theme</button>
-<button id="contactBtn">Contact Us</button>
 <button id="installBtn" style="display:none">Install App</button>
-<pre id="output">Captured text will appear here automatically.</pre>
-<footer>Contact Us<br><a href="mailto:blindacademy@gmail.com" style="color:#8ab4ff">blindacademy@gmail.com</a><br>For official inquiries, support, adjustments, removal requests, or suggestions to improve this project, please email us.</footer>
+
+<pre id="output" aria-live="polite">Captured text will appear here automatically.</pre>
+
+<section class="contact-section" aria-label="Contact us">
+  <h2>Contact Us</h2>
+  <button id="contactBtn">Contact Us</button>
+  <p>For official inquiries, support, adjustments, removal requests, or suggestions to improve this project, please email us at <a href="mailto:blindacademy@gmail.com" style="color:#8ab4ff">blindacademy@gmail.com</a>.</p>
+</section>
+
+<footer>Blind Voice 254<br>For blind learners, by voice.</footer>
 
 <script>
 const API="https://blind-academy-voice-1.onrender.com";
-const ta=document.getElementById('text'), out=document.getElementById('output'), audio=document.getElementById('audio'), statusEl=document.getElementById('status');
-let deferred=null, dark=true, captured="", timer=null;
+const ta=document.getElementById('text'), out=document.getElementById('output'), audio=document.getElementById('audio'), statusEl=document.getElementById('status'), voiceSel=document.getElementById('voiceSelect');
+let deferred=null, dark=true, captured="", timer=null, playing=false, playToken=0;
 if(window.pdfjsLib){ pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"; }
-
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;document.getElementById('installBtn').style.display='block'});
 document.getElementById('installBtn').onclick=()=>{if(deferred)deferred.prompt()};
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+
+function getVoice(){ return voiceSel.value || 'en-KE-AsiliaNeural'; }
+function getLang(){ return getVoice().startsWith('sw-') ? 'sw' : 'en'; }
+voiceSel.onchange=()=>{ statusEl.textContent = getLang()==='sw' ? 'Swahili voice selected. AI will answer in Swahili.' : 'English voice selected. AI will answer in English.'; };
 
 document.getElementById('contactBtn').onclick=()=>{
   window.location.href='mailto:blindacademy@gmail.com?subject=Blind%20Voice%20254%20Inquiry&body=Hello%20Blind%20Academy%2C%0A%0AI%20am%20writing%20for%3A%0A-%20Official%20inquiries%0A-%20Support%0A-%20Improvements%20to%20this%20project%0A%0AMy%20message%3A%0A';
@@ -71,61 +130,122 @@ function autoCapture(autoPlay){
   const t=ta.value.trim(); if(!t) return;
   captured=firstSentences(t,4);
   out.textContent="Captured for AI (first 3-4 sentences):\n"+captured;
-  if(autoPlay) playText(captured);
+  if(autoPlay) playFirst(captured);
 }
 ta.addEventListener('input',()=>{ clearTimeout(timer); timer=setTimeout(()=>autoCapture(false),1000); });
 ta.addEventListener('paste',()=>{ setTimeout(()=>autoCapture(true),300); });
 
+function speakPhone(t){
+  try{
+    speechSynthesis.cancel();
+    const u=new SpeechSynthesisUtterance(t);
+    u.rate=1; u.lang=getLang()==='sw'?'sw-KE':'en-KE';
+    const voices=speechSynthesis.getVoices();
+    const v=voices.find(x=>x.lang && x.lang.toLowerCase().startsWith(getLang()));
+    if(v) u.voice=v;
+    speechSynthesis.speak(u);
+    out.textContent='Playing with phone voice:\n'+t;
+  }catch(e){ out.textContent='Voice error: '+e.message+'\n'+t; }
+}
+function chunkText(text, size=800){
+  const chunks=[]; let rest=text.trim();
+  while(rest.length>size){
+    let cut=rest.lastIndexOf('. ', size);
+    if(cut<200) cut=rest.lastIndexOf(' ', size);
+    if(cut<1) cut=size;
+    chunks.push(rest.slice(0,cut+1).trim());
+    rest=rest.slice(cut+1).trim();
+  }
+  if(rest) chunks.push(rest);
+  return chunks;
+}
+function waitAudioEnd(token){
+  return new Promise(resolve=>{
+    const check=()=>{ if(token!==playToken) resolve(); };
+    audio.onended=()=>resolve();
+    audio.onerror=()=>resolve();
+    setTimeout(()=>{ if(token===playToken) resolve(); },60000);
+    const iv=setInterval(()=>{ if(token!==playToken){clearInterval(iv); resolve();} },300);
+  });
+}
+async function playFirst(t){
+  if(!t) return;
+  const token=++playToken; playing=true;
+  try{
+    out.textContent='Playing first sentences immediately...\n'+t;
+    audio.src=API+'/tts-first';
+    // POST streaming via fetch blob for first chunk reliability, fallback to GET
+    const res=await fetch(API+'/tts-first',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:t,voice:getVoice(),language:getLang()})});
+    if(!res.ok) throw new Error('TTS failed');
+    const blob=await res.blob();
+    if(blob.size<500) throw new Error('Empty audio');
+    if(token!==playToken) return;
+    audio.src=URL.createObjectURL(blob);
+    await audio.play();
+  }catch(e){
+    if(token===playToken) speakPhone(t);
+  }
+  playing=false;
+}
+async function playText(t){
+  if(!t){ out.textContent='Type or upload text first'; return; }
+  const token=++playToken; playing=true;
+  audio.pause(); try{speechSynthesis.cancel();}catch(e){}
+  const chunks=chunkText(t,800);
+  for(let i=0;i<chunks.length;i++){
+    if(token!==playToken) break;
+    try{
+      out.textContent='Playing '+(i+1)+'/'+chunks.length+':\n'+chunks[i].slice(0,400);
+      audio.src=API+'/tts?text='+encodeURIComponent(chunks[i])+'&voice='+encodeURIComponent(getVoice())+'&language='+getLang();
+      await audio.play();
+      await waitAudioEnd(token);
+    }catch(e){
+      try{
+        const res=await fetch(API+'/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:chunks[i],voice:getVoice(),language:getLang()})});
+        if(!res.ok) throw e;
+        const blob=await res.blob();
+        audio.src=URL.createObjectURL(blob);
+        await audio.play();
+        await waitAudioEnd(token);
+      }catch(e2){ speakPhone(chunks[i]); await new Promise(r=>setTimeout(r,1200)); }
+    }
+  }
+  playing=false;
+  if(token===playToken) out.textContent='Finished playing:\n'+t.slice(0,600);
+}
+
 async function quickAsk(question, context){
   const start=Date.now();
   const ctrl=new AbortController();
-  const to=setTimeout(()=>ctrl.abort(),10000);
+  const to=setTimeout(()=>ctrl.abort(),15000);
   out.textContent='Asking AI... 0s';
   const tick=setInterval(()=>{ out.textContent='Asking AI... '+Math.floor((Date.now()-start)/1000)+'s'; },1000);
+  const payload={question:question,context:(context||captured||'').slice(0,1200),voice:getVoice(),language:getLang()};
   try{
-    const res=await fetch(API+'/ask',{method:'POST',headers:{'Content-Type':'application/json'},signal:ctrl.signal,body:JSON.stringify({question:question,context:(context||captured||'').slice(0,1200)})});
+    const res=await fetch(API+'/ask',{method:'POST',headers:{'Content-Type':'application/json'},signal:ctrl.signal,body:JSON.stringify(payload)});
     clearTimeout(to); clearInterval(tick);
     if(!res.ok) throw new Error('AI failed');
     const data=await res.json();
     const secs=((Date.now()-start)/1000).toFixed(1);
     out.textContent='Ask AI Answer ('+secs+'s):\n'+data.answer;
-    statusEl.textContent='AI replied in '+secs+'s';
+    statusEl.textContent='AI replied in '+secs+'s - playing aloud...';
+    playText(data.answer);
   }catch(e){
     clearTimeout(to); clearInterval(tick);
     out.textContent='AI slow, retrying once...';
-    const res2=await fetch(API+'/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:question,context:(context||captured||'').slice(0,1200)})});
-    const d2=await res2.json();
-    out.textContent='Ask AI Answer:\n'+d2.answer;
+    try{
+      const res2=await fetch(API+'/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+      const d2=await res2.json();
+      out.textContent='Ask AI Answer:\n'+d2.answer;
+      playText(d2.answer);
+    }catch(e2){ out.textContent='AI error, try again in 20 seconds. Render may be waking.'; }
   }
 }
 
-function speakPhone(t){
-  speechSynthesis.cancel();
-  const u=new SpeechSynthesisUtterance(t);
-  u.rate=1; u.lang='en-KE';
-  speechSynthesis.speak(u);
-  out.textContent='Playing with phone voice (Render waking):\n'+t;
-}
-async function playText(t){
-  if(!t){ out.textContent='Type or upload text first'; return; }
-  out.textContent='Loading voice...';
-  try{
-    const ctrl=new AbortController();
-    const to=setTimeout(()=>ctrl.abort(),15000);
-    const res=await fetch(API+'/tts',{method:'POST',headers:{'Content-Type':'application/json'},signal:ctrl.signal,body:JSON.stringify({text:t,voice:'en-KE-AsilaNeural'})});
-    clearTimeout(to);
-    if(!res.ok) throw new Error('TTS failed');
-    const blob=await res.blob();
-    if(blob.size<1000) throw new Error('Empty audio');
-    audio.src=URL.createObjectURL(blob);
-    await audio.play();
-    out.textContent='Playing captured sentences:\n'+t;
-  }catch(e){ speakPhone(t); }
-}
 document.getElementById('play').onclick=()=>playText(ta.value.trim()||captured);
 document.getElementById('pauseBtn').onclick=()=>{audio.pause(); speechSynthesis.pause();};
 document.getElementById('resumeBtn').onclick=()=>{audio.play(); speechSynthesis.resume();};
-document.getElementById('stopBtn').onclick=()=>{audio.pause(); audio.currentTime=0; speechSynthesis.cancel();};
+document.getElementById('stopBtn').onclick=()=>{playToken++; playing=false; audio.pause(); audio.currentTime=0; speechSynthesis.cancel();};
 
 async function readPDF(file){
   const buf=await file.arrayBuffer();
@@ -148,23 +268,27 @@ document.getElementById('file').onchange=async e=>{
     else if(f.name.toLowerCase().endsWith('.docx')){ const r=await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()}); txt=r.value; }
     else txt=await f.text();
     ta.value=txt;
-    autoCapture(true);
+    captured=firstSentences(txt,4);
+    out.textContent='Notes loaded: '+f.name+'\n'+txt.slice(0,1000)+'\n\nPlaying first sentences now... Tap Play for full notes.';
+    playFirst(txt);
   }catch(err){ out.textContent='Upload error: '+err.message; }
 };
 
 document.getElementById('convertNotes').onclick=()=>{
-  if(!ta.value.trim()){out.textContent='Conversion not ready: upload or type text first.';return}
-  out.textContent='Notes ready:\n'+ta.value.slice(0,2000);
+  const t=ta.value.trim();
+  if(!t){out.textContent='Conversion not ready: upload or type text first.';return}
+  out.textContent='Converting notes to voice...\n'+t.slice(0,500);
+  playText(t);
 };
 
 async function doBRF(width, name){
   if(!ta.value.trim()){out.textContent='Upload text first';return}
   out.textContent='Converting to BRF for '+name+' ('+width+' cells)...';
   try{
-    const res=await fetch(API+'/brf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:ta.value,width:width,grade:2})});
+    const res=await fetch(API+'/brf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:ta.value,width:width,grade:2,language:getLang()})});
     if(!res.ok) throw new Error('BRF failed');
     const data=await res.json();
-    out.textContent='BRF for '+name+' ('+width+' cells):\n'+data.brf;
+    out.textContent='BRF for '+name+' ('+width+' cells) - Language: '+data.language+', Grade: '+data.grade_used+'\n'+data.brf;
     const blob=new Blob([data.brf],{type:'text/plain'});
     const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name.replace(/\s+/g,'_')+'.brf'; a.click();
   }catch(e){out.textContent='BRF error: '+e.message+' - Render may be waking, tap again in 20 seconds.'}
@@ -187,6 +311,7 @@ document.getElementById('themeBtn').onclick=()=>{
   document.body.style.background=dark?'#000':'#fff';
   document.body.style.color=dark?'#fff':'#000';
 };
+if(speechSynthesis.onvoiceschanged!==undefined){ speechSynthesis.onvoiceschanged=()=>speechSynthesis.getVoices(); }
 </script>
 </body>
 </html>
