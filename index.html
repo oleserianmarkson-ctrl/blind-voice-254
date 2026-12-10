@@ -21,7 +21,7 @@ textarea,input,select{width:100%;background:#111;color:#fff;border:1px solid #66
 textarea{height:170px;resize:vertical}
 button{width:100%;padding:16px;margin:7px 0;font-size:17px;font-weight:700;border-radius:12px;border:0;background:#222;color:#fff;cursor:pointer}
 button:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #8ab4ff;outline-offset:2px}
-#play{background:#0a7d33} #installBtn{background:#0057ff} #askBtn{background:#7a3cff} #contactBtn{background:#b8860b} #downloadBtn{background:#8a5a00} #convertNotes{background:#0b6e6e}
+#play{background:#0a7d33} #installBtn{background:#0057ff} #askBtn{background:#7a3cff} #contactBtn{background:#b8860b} #downloadBtn{background:#8a5a00} #convertNotes{background:#0b6e6e} #vcBtn{background:#00695c} #vcBtn.on{background:#c62828}
 pre{background:#111;border:1px solid #333;padding:14px;white-space:pre-wrap;border-radius:10px;min-height:90px;font-size:16px;margin-top:14px}
 footer{margin-top:18px;font-size:14px;text-align:center;color:#ccc}
 .contact-section{margin-top:28px;padding:20px 14px;border:2px solid #444;border-radius:14px;background:#0d0d0d;text-align:center}
@@ -63,10 +63,12 @@ footer{margin-top:18px;font-size:14px;text-align:center;color:#ccc}
 <label for="text">Study Notes - Type, Paste or Upload</label>
 <textarea id="text" placeholder="Type, paste, or upload PDF, TXT, DOCX here..."></textarea>
 
-<button id="play">▶ Play</button>
+<button id="play">Play</button>
 <div class="row2"><button id="pauseBtn">Pause</button><button id="resumeBtn">Resume</button></div>
 <button id="stopBtn">Stop</button>
-<button id="downloadBtn">⬇ Download MP3 for Offline</button>
+<button id="vcBtn">Voice Commands: OFF</button>
+<p class="hint" id="vcHint">Say: Play, Pause, Stop, Resume, Summary, Ask AI. Chrome only, allow microphone.</p>
+<button id="downloadBtn">Download MP3 for Offline</button>
 
 <label for="file">Upload Notes (PDF, TXT, DOCX)</label>
 <input type="file" id="file" accept=".txt,.md,.pdf,.docx,audio/*">
@@ -102,7 +104,7 @@ let deferred=null, dark=true, captured="", timer=null, playToken=0;
 try{ speechSynthesis.cancel(); }catch(e){}
 if(window.pdfjsLib){ pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"; }
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;});
-document.getElementById('installBtn').onclick=async()=>{ if(deferred){deferred.prompt(); await deferred.userChoice; deferred=null;} else{ out.textContent='Tap browser menu ⋮ > Install app / Add to Home screen.'; } };
+document.getElementById('installBtn').onclick=async()=>{ if(deferred){deferred.prompt(); await deferred.userChoice; deferred=null;} else{ out.textContent='Tap browser menu > Install app / Add to Home screen.'; } };
 document.getElementById('contactBtn').onclick=()=>{ window.location.href='mailto:blindacademy@gmail.com?subject=Blind%20Voice%20254%20Inquiry'; };
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 
@@ -114,7 +116,8 @@ async function warmup(){ try{ await fetch(API+'/',{cache:'no-store'}); statusEl.
 warmup(); setInterval(warmup,60000);
 
 function firstSentences(text,n=10){ const c=text.replace(/\s+/g,' ').trim(); const p=c.match(/[^.!?]+[.!?]+/g)||[c]; return p.slice(0,n).join(' ').trim(); }
-function autoCapture(ap){ const t=ta.value.trim(); if(!t)return; captured=firstSentences(t,10); out.textContent="Captured:\n"+captured; if(ap)playFirst(captured); }
+function setCaptured(t){ captured=(t||'').replace(/\s+/g,' ').trim().slice(0,8000); }
+function autoCapture(ap){ const t=ta.value.trim(); if(!t)return; setCaptured(t); out.textContent="Captured:\n"+firstSentences(captured,10); if(ap)playFirst(captured); }
 ta.addEventListener('input',()=>{ clearTimeout(timer); timer=setTimeout(()=>autoCapture(false),800); });
 ta.addEventListener('paste',()=>{ setTimeout(()=>autoCapture(true),250); });
 
@@ -146,13 +149,14 @@ async function playText(t){
     let nextPromise=fetchChunk(0);
     for(let i=0;i<chunks.length;i++){
       if(token!==playToken)break;
-      out.textContent='Playing '+(i+1)+'/'+chunks.length+'\n'+chunks[i].slice(0,400);
+      out.textContent='Playing '+(i+1)+'/'+chunks.length+'\n'+chunks[i];
       const blob=await nextPromise;
       if(i+1<chunks.length) nextPromise=fetchChunk(i+1);
       audio.src=URL.createObjectURL(blob);
       await audio.play();
       await waitEnd(token);
     }
+    if(token===playToken) out.textContent='Finished playing.';
   }catch(e){ out.textContent='Voice failed, tap Play again.'; }
 }
 
@@ -163,7 +167,7 @@ async function quickAsk(q,ctx){
   const s=Date.now(); out.textContent='Asking AI...';
   const tick=setInterval(()=>{out.textContent='Asking AI... '+Math.floor((Date.now()-s)/1000)+'s';},1000);
   try{
-    const res=await fetch(API+'/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q,context:(ctx||captured||'').slice(0,800),voice:getVoice(),language:getLang()})});
+    const res=await fetch(API+'/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q,context:(ctx||captured||'').slice(0,8000),voice:getVoice(),language:getLang()})});
     clearInterval(tick);
     const txt=await res.text();
     if(!res.ok) throw new Error('Status '+res.status+': '+txt.slice(0,400));
@@ -179,7 +183,7 @@ async function quickAsk(q,ctx){
 document.getElementById('play').onclick=()=>playText(ta.value.trim()||captured);
 document.getElementById('pauseBtn').onclick=()=>audio.pause();
 document.getElementById('resumeBtn').onclick=()=>audio.play();
-document.getElementById('stopBtn').onclick=()=>{playToken++; audio.pause(); audio.currentTime=0;};
+document.getElementById('stopBtn').onclick=()=>{playToken++; audio.pause(); audio.currentTime=0; out.textContent='Stopped.';};
 
 async function readPDF(f){ const buf=await f.arrayBuffer(); const pdf=await pdfjsLib.getDocument({data:buf}).promise; let txt=''; for(let i=1;i<=pdf.numPages;i++){ const p=await pdf.getPage(i); const c=await p.getTextContent(); txt+=c.items.map(x=>x.str).join(' ')+'\n'; } return txt; }
 
@@ -212,10 +216,8 @@ document.getElementById('file').onchange=async e=>{
     if(!txt.trim()) throw new Error('No text found in '+f.name+'. If PDF is scanned image, it needs OCR. Try a text PDF/TXT/DOCX.');
     ta.value=txt;
     ta.dispatchEvent(new Event('input',{bubbles:true}));
-    const clean=txt.replace(/\s+/g,' ').trim();
-    const parts=clean.match(/[^.!?]+[.!?]+/g)||[clean];
-    captured=parts.slice(0,10).join(' ').trim();
-    out.textContent='Notes loaded: '+f.name+'\n'+captured;
+    setCaptured(txt);
+    out.textContent='Notes loaded: '+f.name+'\n'+firstSentences(txt,10);
     ta.focus();
     playFirst(txt);
   }catch(err){
@@ -229,9 +231,62 @@ async function doBRF(w,name){ if(!ta.value.trim()){out.textContent='Upload first
 document.getElementById('brfOrbit').onclick=()=>doBRF(20,'Orbit Reader 20');
 document.getElementById('brf14').onclick=()=>doBRF(14,'Focus 14');
 document.getElementById('brf40').onclick=()=>doBRF(40,'Focus 40');
-document.getElementById('summaryBtn').onclick=()=>{ const t=captured||ta.value.trim(); if(t)quickAsk('Summarize in 3 short sentences: '+t,t); };
+document.getElementById('summaryBtn').onclick=()=>{ const t=captured||ta.value.trim(); if(t)quickAsk('Summarize this in full, do not cut short: '+t,t); };
 document.getElementById('askBtn').onclick=()=>{ const q=document.getElementById('question').value.trim(); if(q)quickAsk(q,captured||ta.value); };
 document.getElementById('themeBtn').onclick=()=>{ dark=!dark; document.body.style.background=dark?'#000':'#fff'; document.body.style.color=dark?'#fff':'#000'; };
+
+/* Voice Commands - frontend only, no backend */
+let recog=null, vcOn=false, vcBusy=false;
+function handleCommand(raw){
+  const c=(raw||'').toLowerCase().trim();
+  if(!c) return;
+  out.textContent='Voice command heard: '+raw;
+  if(c.includes('ask ai')){
+    const q=document.getElementById('question');
+    q.focus(); q.value='';
+    if(recog){ try{recog.stop();}catch(e){} }
+    // listen once for the question
+    const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+    if(!SR){ out.textContent='Voice not supported. Use Chrome.'; return; }
+    const r2=new SR(); r2.lang='en-KE'; r2.interimResults=false;
+    r2.onresult=e=>{ const qt=e.results[0][0].transcript; q.value=qt; quickAsk(qt,captured||ta.value); };
+    r2.onend=()=>{ if(vcOn) setTimeout(startRecog,500); };
+    r2.onerror=()=>{ if(vcOn) setTimeout(startRecog,500); };
+    r2.start(); return;
+  }
+  if(c.includes('play')||c.includes('resume')||c.includes('continue')){ if(audio.src && audio.paused){ audio.play(); } else { playText(ta.value.trim()||captured); } }
+  else if(c.includes('pause')){ audio.pause(); }
+  else if(c.includes('stop')){ playToken++; audio.pause(); audio.currentTime=0; }
+  else if(c.includes('summary')||c.includes('summarize')||c.includes('summarise')){ const t=captured||ta.value.trim(); if(t) quickAsk('Summarize this in full, do not cut short: '+t,t); }
+  else if(c.includes('faster')){ audio.playbackRate=Math.min(2,audio.playbackRate+0.25); }
+  else if(c.includes('slower')){ audio.playbackRate=Math.max(0.5,audio.playbackRate-0.25); }
+}
+function startRecog(){
+  if(!vcOn||!recog) return;
+  try{ recog.start(); }catch(e){}
+}
+document.getElementById('vcBtn').onclick=function(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){ out.textContent='Voice Commands need Chrome browser.'; return; }
+  if(vcOn){
+    vcOn=false; this.textContent='Voice Commands: OFF'; this.classList.remove('on');
+    if(recog){ try{recog.stop();}catch(e){} }
+    out.textContent='Voice Commands OFF';
+    return;
+  }
+  recog=new SR();
+  recog.lang='en-KE'; recog.continuous=true; recog.interimResults=false;
+  recog.onresult=e=>{
+    for(let i=e.resultIndex;i<e.results.length;i++){
+      if(e.results[i].isFinal) handleCommand(e.results[i][0].transcript);
+    }
+  };
+  recog.onend=()=>{ if(vcOn) setTimeout(startRecog,400); };
+  recog.onerror=()=>{ if(vcOn) setTimeout(startRecog,400); };
+  vcOn=true; this.textContent='Voice Commands: ON - Say Play, Pause, Stop'; this.classList.add('on');
+  out.textContent='Voice Commands ON. Say: Play, Pause, Stop, Resume, Summary, Ask AI';
+  startRecog();
+};
 </script>
 </body>
 </html>
