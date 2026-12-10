@@ -29,10 +29,10 @@ footer{margin-top:18px;font-size:14px;text-align:center;color:#ccc}
 </head>
 <body>
 <h1>Blind Voice 254</h1>
-<p id="status" role="status" aria-live="polite">AI ready. Quick response mode on.</p>
+<p id="status" role="status" aria-live="polite">AI ready.</p>
 
 <label for="voiceSelect">Choose Voice - English or Swahili</label>
-<select id="voiceSelect" aria-label="Choose voice">
+<select id="voiceSelect">
   <optgroup label="English - Kenya">
     <option value="en-KE-AsiliaNeural" selected>Asilia - Kenyan English (Female)</option>
     <option value="en-KE-ChilembaNeural">Chilemba - Kenyan English (Male)</option>
@@ -53,7 +53,7 @@ footer{margin-top:18px;font-size:14px;text-align:center;color:#ccc}
 <p class="hint">Swahili voice = AI answers in Swahili. English voice = AI answers in English.</p>
 
 <label for="gradeSelect">Braille Grade</label>
-<select id="gradeSelect" aria-label="Braille grade">
+<select id="gradeSelect">
   <option value="2" selected>Grade 2 - Contracted English</option>
   <option value="1">Grade 1 - Uncontracted (Swahili always Grade 1)</option>
 </select>
@@ -61,14 +61,14 @@ footer{margin-top:18px;font-size:14px;text-align:center;color:#ccc}
 <label for="text">Study Notes - Type, Paste or Upload</label>
 <textarea id="text" placeholder="Type, paste, or upload PDF, TXT, DOCX here..."></textarea>
 
-<button id="play" aria-label="Play notes aloud">▶ Play</button>
+<button id="play">▶ Play</button>
 <div class="row2"><button id="pauseBtn">Pause</button><button id="resumeBtn">Resume</button></div>
 <button id="stopBtn">Stop</button>
 <button id="downloadBtn">⬇ Download MP3 for Offline</button>
 
 <label for="file">Upload Notes (PDF, TXT, DOCX)</label>
 <input type="file" id="file" accept=".txt,.md,.pdf,.docx,audio/*">
-<audio id="audio" controls style="width:100%;margin-top:10px" aria-label="Audio player"></audio>
+<audio id="audio" controls style="width:100%;margin-top:10px"></audio>
 
 <button id="convertNotes">Convert Notes to Voice</button>
 <button id="brfOrbit">Convert to BRF - Orbit Reader 20</button>
@@ -77,16 +77,16 @@ footer{margin-top:18px;font-size:14px;text-align:center;color:#ccc}
 <button id="summaryBtn">AI Summary</button>
 
 <label for="question">Ask AI a Question</label>
-<input id="question" placeholder="Ask AI a question about the captured text...">
+<input id="question" placeholder="Ask AI a question...">
 <button id="askBtn">Ask AI - Quick</button>
 
 <button id="themeBtn">Theme</button>
 <button id="installBtn">Install App</button>
-<p class="hint" id="installHint">Tap Install App to add Blind Voice 254 to your home screen.</p>
+<p class="hint">Tap Install App to add Blind Voice 254 to your home screen.</p>
 
-<pre id="output" aria-live="polite">Captured text will appear here automatically.</pre>
+<pre id="output">Captured text will appear here.</pre>
 
-<section class="contact-section" aria-label="Contact us">
+<section class="contact-section">
   <h2>Contact Us</h2>
   <button id="contactBtn">Contact Us</button>
   <p>For official inquiries, support, adjustments, removal requests, or suggestions, email <a href="mailto:blindacademy@gmail.com" style="color:#8ab4ff">blindacademy@gmail.com</a>.</p>
@@ -97,89 +97,69 @@ footer{margin-top:18px;font-size:14px;text-align:center;color:#ccc}
 const API="https://blind-academy-voice-1.onrender.com";
 const ta=document.getElementById('text'), out=document.getElementById('output'), audio=document.getElementById('audio'), statusEl=document.getElementById('status'), voiceSel=document.getElementById('voiceSelect'), gradeSel=document.getElementById('gradeSelect');
 let deferred=null, dark=true, captured="", timer=null, playToken=0;
+try{ speechSynthesis.cancel(); }catch(e){}
 if(window.pdfjsLib){ pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"; }
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;});
-document.getElementById('installBtn').onclick=async()=>{
-  if(deferred){ deferred.prompt(); await deferred.userChoice; deferred=null; }
-  else{ out.textContent='Tap browser menu ⋮ (top right) > Install app / Add to Home screen to install Blind Voice 254.'; }
-};
+document.getElementById('installBtn').onclick=async()=>{ if(deferred){deferred.prompt(); await deferred.userChoice; deferred=null;} else{ out.textContent='Tap browser menu ⋮ > Install app / Add to Home screen.'; } };
 document.getElementById('contactBtn').onclick=()=>{ window.location.href='mailto:blindacademy@gmail.com?subject=Blind%20Voice%20254%20Inquiry'; };
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 
-function getVoice(){ return voiceSel.value || 'en-KE-AsiliaNeural'; }
-function getLang(){ return getVoice().startsWith('sw-') ? 'sw' : 'en'; }
+function getVoice(){ return voiceSel.value||'en-KE-AsiliaNeural'; }
+function getLang(){ return getVoice().startsWith('sw-')?'sw':'en'; }
 function getGrade(){ return parseInt(gradeSel.value||'2'); }
-voiceSel.onchange=()=>{ statusEl.textContent = getLang()==='sw' ? 'Swahili voice selected.' : 'English voice selected.'; };
 
 async function warmup(){ try{ await fetch(API+'/',{cache:'no-store'}); statusEl.textContent='AI ready.'; }catch(e){ statusEl.textContent='AI warming...'; } }
-warmup(); setInterval(warmup,240000);
+warmup(); setInterval(warmup,60000);
 
-function firstSentences(text,n=4){ const clean=text.replace(/\s+/g,' ').trim(); const parts=clean.match(/[^.!?]+[.!?]+/g)||[clean]; return parts.slice(0,n).join(' ').trim(); }
-function autoCapture(autoPlay){ const t=ta.value.trim(); if(!t)return; captured=firstSentences(t,4); out.textContent="Captured:\n"+captured; if(autoPlay) playFirst(captured); }
-ta.addEventListener('input',()=>{ clearTimeout(timer); timer=setTimeout(()=>autoCapture(false),1000); });
-ta.addEventListener('paste',()=>{ setTimeout(()=>autoCapture(true),300); });
+function firstSentences(text,n=4){ const c=text.replace(/\s+/g,' ').trim(); const p=c.match(/[^.!?]+[.!?]+/g)||[c]; return p.slice(0,n).join(' ').trim(); }
+function autoCapture(ap){ const t=ta.value.trim(); if(!t)return; captured=firstSentences(t,4); out.textContent="Captured:\n"+captured; if(ap)playFirst(captured); }
+ta.addEventListener('input',()=>{ clearTimeout(timer); timer=setTimeout(()=>autoCapture(false),800); });
+ta.addEventListener('paste',()=>{ setTimeout(()=>autoCapture(true),250); });
 
-function speakPhone(t){ try{ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(t); u.lang=getLang()==='sw'?'sw-KE':'en-KE'; const v=speechSynthesis.getVoices().find(x=>x.lang && x.lang.toLowerCase().startsWith(getLang())); if(v)u.voice=v; speechSynthesis.speak(u); out.textContent='Playing with phone voice:\n'+t; }catch(e){ out.textContent='Voice error: '+e.message; } }
-function chunkText(text,size=800){ const chunks=[]; let rest=text.trim(); while(rest.length>size){ let cut=rest.lastIndexOf('. ',size); if(cut<200)cut=rest.lastIndexOf(' ',size); if(cut<1)cut=size; chunks.push(rest.slice(0,cut+1).trim()); rest=rest.slice(cut+1).trim(); } if(rest)chunks.push(rest); return chunks; }
-function waitAudioEnd(token){ return new Promise(resolve=>{ audio.onended=()=>resolve(); audio.onerror=()=>resolve(); setTimeout(()=>resolve(),60000); const iv=setInterval(()=>{ if(token!==playToken){clearInterval(iv);resolve();} },300); }); }
+function chunkText(text,size=1000){ const ch=[]; let r=text.trim(); while(r.length>size){ let cut=r.lastIndexOf('. ',size); if(cut<200)cut=r.lastIndexOf(' ',size); if(cut<1)cut=size; ch.push(r.slice(0,cut+1).trim()); r=r.slice(cut+1).trim(); } if(r)ch.push(r); return ch; }
+function waitEnd(token){ return new Promise(res=>{ audio.onended=()=>res(); audio.onerror=()=>res(); setTimeout(()=>res(),60000); const iv=setInterval(()=>{ if(token!==playToken){clearInterval(iv);res();} },250); }); }
 
-async function playFirst(t){ if(!t)return; const token=++playToken; try{ out.textContent='Playing first sentences...\n'+firstSentences(t,4); const res=await fetch(API+'/tts-first',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:t,voice:getVoice(),language:getLang()})}); if(!res.ok)throw new Error('TTS failed'); const blob=await res.blob(); if(blob.size<500)throw new Error('Empty'); if(token!==playToken)return; audio.src=URL.createObjectURL(blob); await audio.play(); }catch(e){ if(token===playToken)speakPhone(firstSentences(t,4)); } }
+async function playFirst(t){ if(!t)return; const token=++playToken; try{ out.textContent='Playing...\n'+firstSentences(t,4); const res=await fetch(API+'/tts-first',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:t,voice:getVoice(),language:getLang()})}); if(!res.ok)throw new Error('TTS failed'); const b=await res.blob(); if(b.size<500)throw new Error('Empty'); if(token!==playToken)return; audio.src=URL.createObjectURL(b); await audio.play(); }catch(e){ if(token===playToken) out.textContent='Voice loading, tap Play again in 10s. No browser voice will be used.'; } }
 
-async function playText(t){ if(!t){out.textContent='Type or upload text first';return;} const token=++playToken; audio.pause(); try{speechSynthesis.cancel();}catch(e){} const chunks=chunkText(t,800); for(let i=0;i<chunks.length;i++){ if(token!==playToken)break; try{ out.textContent='Playing '+(i+1)+'/'+chunks.length+':\n'+chunks[i].slice(0,400); audio.src=API+'/tts?text='+encodeURIComponent(chunks[i])+'&voice='+encodeURIComponent(getVoice())+'&language='+getLang(); await audio.play(); await waitAudioEnd(token); }catch(e){ try{ const res=await fetch(API+'/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:chunks[i],voice:getVoice(),language:getLang()})}); if(!res.ok)throw e; const blob=await res.blob(); audio.src=URL.createObjectURL(blob); await audio.play(); await waitAudioEnd(token); }catch(e2){ speakPhone(chunks[i]); await new Promise(r=>setTimeout(r,1200)); } } } if(token===playToken)out.textContent='Finished:\n'+t.slice(0,600); }
+async function playText(t){ if(!t){out.textContent='Type or upload text first';return;} const token=++playToken; audio.pause(); const chunks=chunkText(t,1000); for(let i=0;i<chunks.length;i++){ if(token!==playToken)break; try{ out.textContent='Playing '+(i+1)+'/'+chunks.length+'\n'+chunks[i].slice(0,400); const res=await fetch(API+'/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:chunks[i],voice:getVoice(),language:getLang()})}); if(!res.ok)throw new Error('TTS failed'); const blob=await res.blob(); audio.src=URL.createObjectURL(blob); await audio.play(); await waitEnd(token); }catch(e){ out.textContent='Voice failed part '+(i+1)+', tap Play again.'; break; } } }
 
-async function downloadMP3(){ const t=ta.value.trim()||captured; if(!t){out.textContent='Type, paste or upload text first.';return;} const chunks=chunkText(t,800); const blobs=[]; try{ for(let i=0;i<chunks.length;i++){ out.textContent='Preparing MP3... '+(i+1)+'/'+chunks.length; const res=await fetch(API+'/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:chunks[i],voice:getVoice(),language:getLang()})}); if(!res.ok)throw new Error('TTS failed part '+(i+1)); blobs.push(await res.blob()); } const full=new Blob(blobs,{type:'audio/mpeg'}); const a=document.createElement('a'); a.href=URL.createObjectURL(full); a.download='blind-voice-254-notes.mp3'; a.click(); out.textContent='MP3 downloaded: blind-voice-254-notes.mp3'; }catch(e){ out.textContent='MP3 download failed: '+e.message; } }
+async function downloadMP3(){ const t=ta.value.trim()||captured; if(!t){out.textContent='Upload text first.';return;} const chunks=chunkText(t,1000); const blobs=[]; try{ for(let i=0;i<chunks.length;i++){ out.textContent='Preparing MP3 '+(i+1)+'/'+chunks.length; const res=await fetch(API+'/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:chunks[i],voice:getVoice(),language:getLang()})}); if(!res.ok)throw new Error('Failed'); blobs.push(await res.blob()); } const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(blobs,{type:'audio/mpeg'})); a.download='blind-voice-254-notes.mp3'; a.click(); out.textContent='MP3 downloaded.'; }catch(e){ out.textContent='MP3 failed: '+e.message; } }
 document.getElementById('downloadBtn').onclick=downloadMP3;
 
-async function quickAsk(question,context){ const start=Date.now(); out.textContent='Asking AI... 0s'; const tick=setInterval(()=>{out.textContent='Asking AI... '+Math.floor((Date.now()-start)/1000)+'s';},1000); const payload={question:question,context:(context||captured||'').slice(0,1200),voice:getVoice(),language:getLang()}; try{ const res=await fetch(API+'/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}); clearInterval(tick); if(!res.ok)throw new Error('AI failed'); const data=await res.json(); out.textContent='Ask AI Answer:\n'+data.answer; playText(data.answer); }catch(e){ clearInterval(tick); out.textContent='AI error, try again in 20 seconds.'; } }
+async function quickAsk(q,ctx){ const s=Date.now(); out.textContent='Asking AI...'; const tick=setInterval(()=>{out.textContent='Asking AI... '+Math.floor((Date.now()-s)/1000)+'s';},1000); try{ const res=await fetch(API+'/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q,context:(ctx||captured||'').slice(0,800),voice:getVoice(),language:getLang()})}); clearInterval(tick); if(!res.ok)throw new Error('AI failed'); const d=await res.json(); out.textContent='Answer:\n'+d.answer; playText(d.answer); }catch(e){ clearInterval(tick); out.textContent='AI slow, try again in 20s.'; } }
 
 document.getElementById('play').onclick=()=>playText(ta.value.trim()||captured);
-document.getElementById('pauseBtn').onclick=()=>{audio.pause(); speechSynthesis.pause();};
-document.getElementById('resumeBtn').onclick=()=>{audio.play(); speechSynthesis.resume();};
-document.getElementById('stopBtn').onclick=()=>{playToken++; audio.pause(); audio.currentTime=0; speechSynthesis.cancel();};
+document.getElementById('pauseBtn').onclick=()=>audio.pause();
+document.getElementById('resumeBtn').onclick=()=>audio.play();
+document.getElementById('stopBtn').onclick=()=>{playToken++; audio.pause(); audio.currentTime=0;};
 
-async function readPDF(file){ const buf=await file.arrayBuffer(); const pdf=await pdfjsLib.getDocument({data:buf}).promise; let txt=''; for(let i=1;i<=pdf.numPages;i++){ const page=await pdf.getPage(i); const c=await page.getTextContent(); txt+=c.items.map(x=>x.str).join(' ')+'\n'; } return txt; }
-
-async function extractViaServer(f){
-  const fd=new FormData(); fd.append('file',f);
-  const r=await fetch(API+'/extract',{method:'POST',body:fd});
-  if(!r.ok) throw new Error('Server extraction failed - is backend updated and awake?');
-  const d=await r.json(); return d.text||'';
-}
+async function readPDF(f){ const buf=await f.arrayBuffer(); const pdf=await pdfjsLib.getDocument({data:buf}).promise; let txt=''; for(let i=1;i<=pdf.numPages;i++){ const p=await pdf.getPage(i); const c=await p.getTextContent(); txt+=c.items.map(x=>x.str).join(' ')+'\n'; } return txt; }
+async function extractViaServer(f){ const fd=new FormData(); fd.append('file',f); const r=await fetch(API+'/extract',{method:'POST',body:fd}); if(!r.ok)throw new Error('Server extract failed'); return (await r.json()).text||''; }
 
 document.getElementById('file').onchange=async e=>{
   const f=e.target.files[0]; if(!f)return;
   try{
     out.textContent='Reading '+f.name+'...';
-    if(f.type.startsWith('audio')){ audio.src=URL.createObjectURL(f); out.textContent='Audio loaded: '+f.name; return; }
+    if(f.type.startsWith('audio')){ audio.src=URL.createObjectURL(f); out.textContent='Audio loaded.'; return; }
     let txt=''; const name=f.name.toLowerCase();
-    if(name.endsWith('.pdf')){
-      try{ txt=await readPDF(f); }catch(err){ txt=''; }
-      if(!txt.trim()) txt=await extractViaServer(f);
-      if(!txt.trim()) throw new Error('No text in PDF. Scanned image PDF needs OCR.');
-    }
-    else if(name.endsWith('.docx')){
-      try{ if(window.mammoth){ const r=await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()}); txt=r.value; } }catch(err){ txt=''; }
-      if(!txt.trim()) txt=await extractViaServer(f);
-      if(!txt.trim()) throw new Error('No text in DOCX.');
-    }
-    else { txt=await f.text(); if(!txt.trim()) txt=await extractViaServer(f); }
-    if(!txt.trim()) throw new Error('File read but no text found.');
+    if(name.endsWith('.pdf')){ try{txt=await readPDF(f);}catch(err){txt='';} if(!txt.trim())txt=await extractViaServer(f); if(!txt.trim())throw new Error('No text in PDF - scanned?'); }
+    else if(name.endsWith('.docx')){ try{ if(window.mammoth){const r=await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()}); txt=r.value;} }catch(err){txt='';} if(!txt.trim())txt=await extractViaServer(f); }
+    else { txt=await f.text(); if(!txt.trim())txt=await extractViaServer(f); }
+    if(!txt.trim())throw new Error('No text found.');
     ta.value=txt; captured=firstSentences(txt,4);
-    out.textContent='Notes loaded: '+f.name+' ('+txt.length+' chars)\n'+txt.slice(0,1000)+'\n\nPlaying first sentences...';
+    out.textContent='Loaded '+f.name+' ('+txt.length+' chars)\n'+txt.slice(0,800);
     playFirst(txt);
-  }catch(err){ out.textContent='Upload error for '+f.name+': '+err.message; statusEl.textContent='Upload failed: '+err.message; }
+  }catch(err){ out.textContent='Upload error: '+err.message; }
 };
 
-document.getElementById('convertNotes').onclick=()=>{ const t=ta.value.trim(); if(!t){out.textContent='Upload or type text first.';return;} out.textContent='Converting notes to voice...\n'+t.slice(0,500); playText(t); };
-
-async function doBRF(width,name){ if(!ta.value.trim()){out.textContent='Upload text first';return;} out.textContent='Converting to BRF for '+name+'...'; try{ const res=await fetch(API+'/brf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:ta.value,width:width,grade:getGrade(),language:getLang()})}); if(!res.ok)throw new Error('BRF failed'); const data=await res.json(); out.textContent='BRF '+name+' Grade '+data.grade_used+'\n'+data.brf; const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([data.brf],{type:'text/plain'})); a.download=name.replace(/\s+/g,'_')+'.brf'; a.click(); }catch(e){ out.textContent='BRF error: '+e.message; } }
+document.getElementById('convertNotes').onclick=()=>{ const t=ta.value.trim(); if(!t){out.textContent='Upload first.';return;} playText(t); };
+async function doBRF(w,name){ if(!ta.value.trim()){out.textContent='Upload first';return;} try{ const res=await fetch(API+'/brf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:ta.value,width:w,grade:getGrade(),language:getLang()})}); const d=await res.json(); out.textContent='BRF '+name+'\n'+d.brf; const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([d.brf],{type:'text/plain'})); a.download=name.replace(/\s+/g,'_')+'.brf'; a.click(); }catch(e){ out.textContent='BRF error: '+e.message; } }
 document.getElementById('brfOrbit').onclick=()=>doBRF(20,'Orbit Reader 20');
 document.getElementById('brf14').onclick=()=>doBRF(14,'Focus 14');
 document.getElementById('brf40').onclick=()=>doBRF(40,'Focus 40');
-document.getElementById('summaryBtn').onclick=()=>{ const t=captured||ta.value.trim(); if(!t){out.textContent='Add text first';return;} quickAsk('Summarize in 3 short sentences: '+t,t); };
-document.getElementById('askBtn').onclick=()=>{ const q=document.getElementById('question').value.trim(); if(!q){out.textContent='Type a question';return;} quickAsk(q,captured||ta.value); };
+document.getElementById('summaryBtn').onclick=()=>{ const t=captured||ta.value.trim(); if(t)quickAsk('Summarize in 3 short sentences: '+t,t); };
+document.getElementById('askBtn').onclick=()=>{ const q=document.getElementById('question').value.trim(); if(q)quickAsk(q,captured||ta.value); };
 document.getElementById('themeBtn').onclick=()=>{ dark=!dark; document.body.style.background=dark?'#000':'#fff'; document.body.style.color=dark?'#fff':'#000'; };
-if(speechSynthesis.onvoiceschanged!==undefined){ speechSynthesis.onvoiceschanged=()=>speechSynthesis.getVoices(); }
 </script>
 </body>
 </html>
