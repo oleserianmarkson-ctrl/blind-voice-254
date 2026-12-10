@@ -17,18 +17,17 @@ h2{font-size:19px;margin:0 0 10px}
 label{display:block;margin:14px 0 6px;font-weight:700;font-size:16px}
 textarea,input,select{width:100%;background:#111;color:#fff;border:1px solid #666;padding:13px;font-size:17px;border-radius:10px}
 textarea{height:170px;resize:vertical}
-select{margin-bottom:4px}
 button{width:100%;padding:16px;margin:7px 0;font-size:17px;font-weight:700;border-radius:12px;border:0;background:#222;color:#fff;cursor:pointer}
 button:active{transform:scale(.99)}
 button:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #8ab4ff;outline-offset:2px}
-#play{background:#0a7d33} #installBtn{background:#0057ff} #askBtn{background:#7a3cff} #contactBtn{background:#b8860b}
+#play{background:#0a7d33} #installBtn{background:#0057ff} #askBtn{background:#7a3cff} #contactBtn{background:#b8860b} #downloadBtn{background:#8a5a00}
 #convertNotes{background:#0b6e6e}
-.brf-group{display:grid;gap:0}
 pre{background:#111;border:1px solid #333;padding:14px;white-space:pre-wrap;border-radius:10px;min-height:90px;font-size:16px;margin-top:14px}
 footer{margin-top:18px;font-size:14px;text-align:center;color:#ccc}
 .contact-section{margin-top:28px;padding:20px 14px;border:2px solid #444;border-radius:14px;background:#0d0d0d;text-align:center}
 .contact-section p{margin:10px 0 0;color:#ddd}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.hint{margin:4px 0 0;color:#bbb;font-size:14px}
 </style>
 </head>
 <body>
@@ -54,7 +53,13 @@ footer{margin-top:18px;font-size:14px;text-align:center;color:#ccc}
     <option value="sw-TZ-DaudiNeural">Daudi - Tanzanian Swahili (Male)</option>
   </optgroup>
 </select>
-<p style="margin:4px 0 0;color:#bbb;font-size:14px">Swahili voice = AI answers in Swahili. English voice = AI answers in English.</p>
+<p class="hint">Swahili voice = AI answers in Swahili. English voice = AI answers in English.</p>
+
+<label for="gradeSelect">Braille Grade</label>
+<select id="gradeSelect" aria-label="Braille grade">
+  <option value="2" selected>Grade 2 - Contracted English</option>
+  <option value="1">Grade 1 - Uncontracted (Swahili always Grade 1)</option>
+</select>
 
 <label for="text">Study Notes - Type, Paste or Upload</label>
 <textarea id="text" placeholder="Type, paste, or upload PDF, TXT, DOCX here..."></textarea>
@@ -65,14 +70,15 @@ footer{margin-top:18px;font-size:14px;text-align:center;color:#ccc}
   <button id="resumeBtn">Resume</button>
 </div>
 <button id="stopBtn">Stop</button>
+<button id="downloadBtn">⬇ Download MP3 for Offline</button>
 
-<label for="file">Upload Notes</label>
+<label for="file">Upload Notes (PDF, TXT, DOCX)</label>
 <input type="file" id="file" accept=".txt,.md,.pdf,.docx,audio/*">
 <audio id="audio" controls style="width:100%;margin-top:10px" aria-label="Audio player"></audio>
 
 <button id="convertNotes">Convert Notes to Voice</button>
 
-<div class="brf-group" aria-label="Braille conversion">
+<div aria-label="Braille conversion">
   <button id="brfOrbit">Convert to BRF - Orbit Reader 20</button>
   <button id="brf14">Convert to BRF - Focus 14</button>
   <button id="brf40">Convert to BRF - Focus 40</button>
@@ -86,6 +92,7 @@ footer{margin-top:18px;font-size:14px;text-align:center;color:#ccc}
 
 <button id="themeBtn">Theme</button>
 <button id="installBtn" style="display:none">Install App</button>
+<p class="hint" id="installHint">Install button appears when browser allows install. If not shown, open browser menu ⋮ > Install app / Add to Home screen.</p>
 
 <pre id="output" aria-live="polite">Captured text will appear here automatically.</pre>
 
@@ -99,15 +106,16 @@ footer{margin-top:18px;font-size:14px;text-align:center;color:#ccc}
 
 <script>
 const API="https://blind-academy-voice-1.onrender.com";
-const ta=document.getElementById('text'), out=document.getElementById('output'), audio=document.getElementById('audio'), statusEl=document.getElementById('status'), voiceSel=document.getElementById('voiceSelect');
+const ta=document.getElementById('text'), out=document.getElementById('output'), audio=document.getElementById('audio'), statusEl=document.getElementById('status'), voiceSel=document.getElementById('voiceSelect'), gradeSel=document.getElementById('gradeSelect');
 let deferred=null, dark=true, captured="", timer=null, playing=false, playToken=0;
 if(window.pdfjsLib){ pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"; }
-window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;document.getElementById('installBtn').style.display='block'});
-document.getElementById('installBtn').onclick=()=>{if(deferred)deferred.prompt()};
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;document.getElementById('installBtn').style.display='block';document.getElementById('installHint').textContent='Tap Install App to add Blind Voice 254 to your home screen.';});
+document.getElementById('installBtn').onclick=()=>{if(deferred)deferred.prompt();};
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 
 function getVoice(){ return voiceSel.value || 'en-KE-AsiliaNeural'; }
 function getLang(){ return getVoice().startsWith('sw-') ? 'sw' : 'en'; }
+function getGrade(){ return parseInt(gradeSel.value||'2'); }
 voiceSel.onchange=()=>{ statusEl.textContent = getLang()==='sw' ? 'Swahili voice selected. AI will answer in Swahili.' : 'English voice selected. AI will answer in English.'; };
 
 document.getElementById('contactBtn').onclick=()=>{
@@ -161,10 +169,9 @@ function chunkText(text, size=800){
 }
 function waitAudioEnd(token){
   return new Promise(resolve=>{
-    const check=()=>{ if(token!==playToken) resolve(); };
     audio.onended=()=>resolve();
     audio.onerror=()=>resolve();
-    setTimeout(()=>{ if(token===playToken) resolve(); },60000);
+    setTimeout(()=>resolve(),60000);
     const iv=setInterval(()=>{ if(token!==playToken){clearInterval(iv); resolve();} },300);
   });
 }
@@ -172,9 +179,7 @@ async function playFirst(t){
   if(!t) return;
   const token=++playToken; playing=true;
   try{
-    out.textContent='Playing first sentences immediately...\n'+t;
-    audio.src=API+'/tts-first';
-    // POST streaming via fetch blob for first chunk reliability, fallback to GET
+    out.textContent='Playing first sentences immediately...\n'+firstSentences(t,4);
     const res=await fetch(API+'/tts-first',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:t,voice:getVoice(),language:getLang()})});
     if(!res.ok) throw new Error('TTS failed');
     const blob=await res.blob();
@@ -183,7 +188,7 @@ async function playFirst(t){
     audio.src=URL.createObjectURL(blob);
     await audio.play();
   }catch(e){
-    if(token===playToken) speakPhone(t);
+    if(token===playToken) speakPhone(firstSentences(t,4));
   }
   playing=false;
 }
@@ -213,6 +218,32 @@ async function playText(t){
   playing=false;
   if(token===playToken) out.textContent='Finished playing:\n'+t.slice(0,600);
 }
+
+async function downloadMP3(){
+  const t=ta.value.trim()||captured;
+  if(!t){ out.textContent='Type, paste or upload text first, then tap Download MP3.'; return; }
+  const chunks=chunkText(t,800);
+  out.textContent='Preparing MP3 download... 0/'+chunks.length;
+  const blobs=[];
+  try{
+    for(let i=0;i<chunks.length;i++){
+      out.textContent='Preparing MP3 download... '+(i+1)+'/'+chunks.length;
+      const res=await fetch(API+'/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:chunks[i],voice:getVoice(),language:getLang()})});
+      if(!res.ok) throw new Error('TTS failed on part '+(i+1));
+      const b=await res.blob();
+      blobs.push(b);
+    }
+    const full=new Blob(blobs,{type:'audio/mpeg'});
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(full);
+    a.download='blind-voice-254-notes.mp3';
+    a.click();
+    out.textContent='MP3 downloaded: blind-voice-254-notes.mp3\nYou can listen offline now.';
+  }catch(e){
+    out.textContent='MP3 download failed: '+e.message+'\nRender may be waking, tap again in 20 seconds.';
+  }
+}
+document.getElementById('downloadBtn').onclick=downloadMP3;
 
 async function quickAsk(question, context){
   const start=Date.now();
@@ -262,16 +293,35 @@ document.getElementById('file').onchange=async e=>{
   const f=e.target.files[0]; if(!f)return;
   try{
     out.textContent='Reading '+f.name+'...';
-    if(f.type.startsWith('audio')){ audio.src=URL.createObjectURL(f); out.textContent='Audio loaded: '+f.name; return; }
+    if(f.type.startsWith('audio')){
+      audio.src=URL.createObjectURL(f);
+      out.textContent='Audio loaded: '+f.name+' - Tap Play on audio player to listen. Text box stays empty for audio files.';
+      return;
+    }
     let txt='';
-    if(f.name.toLowerCase().endsWith('.pdf')) txt=await readPDF(f);
-    else if(f.name.toLowerCase().endsWith('.docx')){ const r=await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()}); txt=r.value; }
-    else txt=await f.text();
+    const name=f.name.toLowerCase();
+    if(name.endsWith('.pdf')){
+      if(!window.pdfjsLib) throw new Error('PDF reader not loaded. Check internet and reload.');
+      txt=await readPDF(f);
+      if(!txt.trim()) throw new Error('No text found in PDF. This may be a scanned image PDF - text cannot be extracted.');
+    }
+    else if(name.endsWith('.docx')){
+      if(!window.mammoth) throw new Error('DOCX reader not loaded. Reload page.');
+      const r=await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()});
+      txt=r.value;
+    }
+    else {
+      txt=await f.text();
+    }
+    if(!txt.trim()) throw new Error('File read but no text found.');
     ta.value=txt;
     captured=firstSentences(txt,4);
-    out.textContent='Notes loaded: '+f.name+'\n'+txt.slice(0,1000)+'\n\nPlaying first sentences now... Tap Play for full notes.';
+    out.textContent='Notes loaded: '+f.name+' ('+txt.length+' characters)\n'+txt.slice(0,1000)+'\n\nPlaying first sentences now... Tap Play for full notes, or Download MP3.';
     playFirst(txt);
-  }catch(err){ out.textContent='Upload error: '+err.message; }
+  }catch(err){
+    out.textContent='Upload error for '+f.name+': '+err.message+'\n\nTry a .txt file to test. If .txt works, PDF/DOCX reader is the problem.';
+    statusEl.textContent='Upload failed: '+err.message;
+  }
 };
 
 document.getElementById('convertNotes').onclick=()=>{
@@ -283,9 +333,9 @@ document.getElementById('convertNotes').onclick=()=>{
 
 async function doBRF(width, name){
   if(!ta.value.trim()){out.textContent='Upload text first';return}
-  out.textContent='Converting to BRF for '+name+' ('+width+' cells)...';
+  out.textContent='Converting to BRF for '+name+' ('+width+' cells, Grade '+getGrade()+')...';
   try{
-    const res=await fetch(API+'/brf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:ta.value,width:width,grade:2,language:getLang()})});
+    const res=await fetch(API+'/brf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:ta.value,width:width,grade:getGrade(),language:getLang()})});
     if(!res.ok) throw new Error('BRF failed');
     const data=await res.json();
     out.textContent='BRF for '+name+' ('+width+' cells) - Language: '+data.language+', Grade: '+data.grade_used+'\n'+data.brf;
