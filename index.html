@@ -15,7 +15,6 @@
 body{background:#000;color:#fff;font-family:system-ui,sans-serif;padding:16px;margin:0;line-height:1.5}
 h1{margin:4px 0 6px;font-size:28px}
 h2{font-size:19px;margin:0 0 10px}
-#status{background:#111;border:1px solid #333;padding:10px 12px;border-radius:10px;font-size:15px;margin-bottom:12px}
 label{display:block;margin:14px 0 6px;font-weight:700;font-size:16px}
 textarea,input,select{width:100%;background:#111;color:#fff;border:1px solid #666;padding:13px;font-size:17px;border-radius:10px}
 textarea{height:170px;resize:vertical}
@@ -27,11 +26,12 @@ footer{margin-top:18px;font-size:14px;text-align:center;color:#ccc}
 .contact-section{margin-top:28px;padding:20px 14px;border:2px solid #444;border-radius:14px;background:#0d0d0d;text-align:center}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .hint{margin:4px 0 0;color:#bbb;font-size:14px}
+#speedVal{font-weight:700;color:#8ab4ff}
+input[type=range]{accent-color:#0a7d33}
 </style>
 </head>
 <body>
 <h1>Blind Voice 254</h1>
-<p id="status" role="status" aria-live="polite">AI ready.</p>
 
 <label for="voiceSelect">Choose Voice - English or Swahili</label>
 <select id="voiceSelect">
@@ -66,6 +66,11 @@ footer{margin-top:18px;font-size:14px;text-align:center;color:#ccc}
 <button id="play">Play</button>
 <div class="row2"><button id="pauseBtn">Pause</button><button id="resumeBtn">Resume</button></div>
 <button id="stopBtn">Stop</button>
+
+<label for="speedRange">Voice Speed: <span id="speedVal">1.0x</span></label>
+<input type="range" id="speedRange" min="0.5" max="2" step="0.1" value="1">
+<div class="row2"><button id="slowerBtn">Slower</button><button id="fasterBtn">Faster</button></div>
+
 <button id="vcBtn">Voice Commands: OFF</button>
 <p class="hint" id="vcHint">Say: Play, Pause, Stop, Resume, Summary, Ask AI. Chrome only, allow microphone.</p>
 <button id="downloadBtn">Download MP3 for Offline</button>
@@ -99,8 +104,9 @@ footer{margin-top:18px;font-size:14px;text-align:center;color:#ccc}
 
 <script>
 const API="https://blind-academy-voice-1.onrender.com";
-const ta=document.getElementById('text'), out=document.getElementById('output'), audio=document.getElementById('audio'), statusEl=document.getElementById('status'), voiceSel=document.getElementById('voiceSelect'), gradeSel=document.getElementById('gradeSelect');
+const ta=document.getElementById('text'), out=document.getElementById('output'), audio=document.getElementById('audio'), voiceSel=document.getElementById('voiceSelect'), gradeSel=document.getElementById('gradeSelect');
 let deferred=null, dark=true, captured="", timer=null, playToken=0;
+let currentSpeed=1.0;
 try{ speechSynthesis.cancel(); }catch(e){}
 if(window.pdfjsLib){ pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"; }
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;});
@@ -112,8 +118,17 @@ function getVoice(){ return voiceSel.value||'en-KE-AsiliaNeural'; }
 function getLang(){ return getVoice().startsWith('sw-')?'sw':'en'; }
 function getGrade(){ return parseInt(gradeSel.value||'2'); }
 
-async function warmup(){ try{ await fetch(API+'/',{cache:'no-store'}); statusEl.textContent='AI ready.'; }catch(e){ statusEl.textContent='AI warming...'; } }
-warmup(); setInterval(warmup,60000);
+const speedRange=document.getElementById('speedRange');
+const speedVal=document.getElementById('speedVal');
+function setSpeed(v){
+  currentSpeed=Math.max(0.5,Math.min(2,v));
+  audio.playbackRate=currentSpeed;
+  speedRange.value=currentSpeed;
+  speedVal.textContent=currentSpeed.toFixed(1)+'x';
+}
+speedRange.addEventListener('input',e=>setSpeed(parseFloat(e.target.value)));
+document.getElementById('slowerBtn').onclick=()=>setSpeed(currentSpeed-0.25);
+document.getElementById('fasterBtn').onclick=()=>setSpeed(currentSpeed+0.25);
 
 function firstSentences(text,n=10){ const c=text.replace(/\s+/g,' ').trim(); const p=c.match(/[^.!?]+[.!?]+/g)||[c]; return p.slice(0,n).join(' ').trim(); }
 function setCaptured(t){ captured=(t||'').replace(/\s+/g,' ').trim().slice(0,8000); }
@@ -132,7 +147,9 @@ async function playFirst(t){
     if(!res.ok)throw new Error('TTS failed');
     const b=await res.blob(); if(b.size<500)throw new Error('Empty');
     if(token!==playToken)return;
-    audio.src=URL.createObjectURL(b); await audio.play();
+    audio.src=URL.createObjectURL(b);
+    audio.playbackRate=currentSpeed;
+    await audio.play();
   }catch(e){ if(token===playToken) out.textContent='Voice loading, tap Play again in 10s.'; }
 }
 
@@ -153,6 +170,7 @@ async function playText(t){
       const blob=await nextPromise;
       if(i+1<chunks.length) nextPromise=fetchChunk(i+1);
       audio.src=URL.createObjectURL(blob);
+      audio.playbackRate=currentSpeed;
       await audio.play();
       await waitEnd(token);
     }
@@ -182,7 +200,7 @@ async function quickAsk(q,ctx){
 
 document.getElementById('play').onclick=()=>playText(ta.value.trim()||captured);
 document.getElementById('pauseBtn').onclick=()=>audio.pause();
-document.getElementById('resumeBtn').onclick=()=>audio.play();
+document.getElementById('resumeBtn').onclick=()=>{ audio.playbackRate=currentSpeed; audio.play(); };
 document.getElementById('stopBtn').onclick=()=>{playToken++; audio.pause(); audio.currentTime=0; out.textContent='Stopped.';};
 
 async function readPDF(f){ const buf=await f.arrayBuffer(); const pdf=await pdfjsLib.getDocument({data:buf}).promise; let txt=''; for(let i=1;i<=pdf.numPages;i++){ const p=await pdf.getPage(i); const c=await p.getTextContent(); txt+=c.items.map(x=>x.str).join(' ')+'\n'; } return txt; }
@@ -194,6 +212,7 @@ document.getElementById('file').onchange=async e=>{
     ta.scrollIntoView({behavior:'smooth'});
     if(f.type.startsWith('audio')){
       audio.src=URL.createObjectURL(f);
+      audio.playbackRate=currentSpeed;
       out.textContent='Audio loaded: '+f.name;
       return;
     }
@@ -245,7 +264,6 @@ function handleCommand(raw){
     const q=document.getElementById('question');
     q.focus(); q.value='';
     if(recog){ try{recog.stop();}catch(e){} }
-    // listen once for the question
     const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
     if(!SR){ out.textContent='Voice not supported. Use Chrome.'; return; }
     const r2=new SR(); r2.lang='en-KE'; r2.interimResults=false;
@@ -254,12 +272,12 @@ function handleCommand(raw){
     r2.onerror=()=>{ if(vcOn) setTimeout(startRecog,500); };
     r2.start(); return;
   }
-  if(c.includes('play')||c.includes('resume')||c.includes('continue')){ if(audio.src && audio.paused){ audio.play(); } else { playText(ta.value.trim()||captured); } }
+  if(c.includes('play')||c.includes('resume')||c.includes('continue')){ if(audio.src && audio.paused){ audio.playbackRate=currentSpeed; audio.play(); } else { playText(ta.value.trim()||captured); } }
   else if(c.includes('pause')){ audio.pause(); }
   else if(c.includes('stop')){ playToken++; audio.pause(); audio.currentTime=0; }
   else if(c.includes('summary')||c.includes('summarize')||c.includes('summarise')){ const t=captured||ta.value.trim(); if(t) quickAsk('Summarize this in full, do not cut short: '+t,t); }
-  else if(c.includes('faster')){ audio.playbackRate=Math.min(2,audio.playbackRate+0.25); }
-  else if(c.includes('slower')){ audio.playbackRate=Math.max(0.5,audio.playbackRate-0.25); }
+  else if(c.includes('faster')){ setSpeed(currentSpeed+0.25); }
+  else if(c.includes('slower')){ setSpeed(currentSpeed-0.25); }
 }
 function startRecog(){
   if(!vcOn||!recog) return;
