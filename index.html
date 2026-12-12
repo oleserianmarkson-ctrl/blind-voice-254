@@ -148,7 +148,7 @@ const ta=document.getElementById('text'), out=document.getElementById('output'),
 let deferred=null, dark=true, captured="", timer=null, playToken=0;
 let currentSpeed=1.0;
 let sections=[], currentSection=0, currentWords=[], currentWordIdx=0;
-let wakeLock=null, liveStream=null, liveTimer=null, looking=false;
+let wakeLock=null, liveStream=null, liveTimer=null, looking=false, describeBusy=false;
 try{ speechSynthesis.cancel(); }catch(e){}
 if(window.pdfjsLib){ pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"; }
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;});
@@ -196,17 +196,15 @@ function buildSections(fullText){
   sections=[];
   const lines=(fullText||ta.value||'').split(/\n+/);
   let cur={title:'Start', body:''};
-  let pageNum=1;
   lines.forEach(line=>{
     const t=line.trim();
     const isPage=/^page\s+\d+/i.test(t);
     const isChapter=/^(chapter|topic|unit)\b/i.test(t) || /^#{1,6}\s+/.test(t);
     const isUpper = t.length>3 && t.length<80 && t===t.toUpperCase() && /[A-Z]/.test(t);
     if(isPage||isChapter||isUpper){
-      if(cur.body.trim() || sections.length===0){ if(cur.body.trim()) sections.push(cur); }
+      if(cur.body.trim()) sections.push(cur);
       const title=t.replace(/^#{1,6}\s+/,'');
       cur={title:title, body:''};
-      if(isPage){ const m=t.match(/\d+/); if(m) pageNum=parseInt(m[0]); }
     } else {
       cur.body+=line+' ';
     }
@@ -219,13 +217,11 @@ function buildSections(fullText){
   currentSection=Math.min(currentSection, Math.max(0,sections.length-1));
   updateWordsFromCurrent();
 }
-
 function updateWordsFromCurrent(){
   const text = sections[currentSection] ? sections[currentSection].body : (ta.value||captured||'');
   currentWords = text.replace(/\s+/g,' ').trim().split(' ').filter(Boolean);
   if(currentWordIdx>=currentWords.length) currentWordIdx=Math.max(0,currentWords.length-1);
 }
-
 function transformMathScience(text){
   if(!document.getElementById('mathScienceToggle').checked) return text;
   return text
@@ -234,7 +230,6 @@ function transformMathScience(text){
     .replace(/\+/g,' plus ').replace(/-/g,' minus ').replace(/%/g,' percent ')
     .replace(/\bsqrt\b/gi,'square root').replace(/\bH2O\b/g,'H two O').replace(/\bCO2\b/g,'C O two');
 }
-
 function chunkText(text,size=1000){ const ch=[]; let r=text.trim(); while(r.length>size){ let cut=r.lastIndexOf('. ',size); if(cut<200)cut=r.lastIndexOf(' ',size); if(cut<1)cut=size; ch.push(r.slice(0,cut+1).trim()); r=r.slice(cut+1).trim(); } if(r)ch.push(r); return ch; }
 function waitEnd(token){ return new Promise(res=>{ audio.onended=()=>res(); audio.onerror=()=>res(); setTimeout(()=>res(),60000); const iv=setInterval(()=>{ if(token!==playToken){clearInterval(iv);res();} },250); }); }
 
@@ -253,7 +248,6 @@ async function playFirst(t){
     await audio.play();
   }catch(e){ if(token===playToken) out.textContent='Voice loading, tap Play again in 10s.'; }
 }
-
 async function playText(t){
   if(!t){out.textContent='Type or upload text first';return;}
   const token=++playToken; audio.pause();
@@ -272,8 +266,7 @@ async function playText(t){
     for(let i=0;i<chunks.length;i++){
       if(token!==playToken)break;
       out.textContent='Playing '+(i+1)+'/'+chunks.length+'\n'+chunks[i];
-      const wordsInChunk=chunks[i].split(/\s+/).length;
-      currentWordIdx+=wordsInChunk;
+      currentWordIdx+=chunks[i].split(/\s+/).length;
       const blob=await nextPromise;
       if(i+1<chunks.length) nextPromise=fetchChunk(i+1);
       audio.src=URL.createObjectURL(blob);
@@ -284,7 +277,6 @@ async function playText(t){
     if(token===playToken){ out.textContent='Finished playing.'; releaseWakeLock(); }
   }catch(e){ out.textContent='Voice failed, tap Play again.'; }
 }
-
 async function downloadMP3(){ const t=ta.value.trim()||captured; if(!t){out.textContent='Upload text first.';return;} const chunks=chunkText(transformMathScience(t),1000); const blobs=[]; try{ for(let i=0;i<chunks.length;i++){ out.textContent='Preparing MP3 '+(i+1)+'/'+chunks.length; const res=await fetch(API+'/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:chunks[i],voice:getVoice(),language:getLang()})}); if(!res.ok)throw new Error('Failed'); blobs.push(await res.blob()); } const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(blobs,{type:'audio/mpeg'})); a.download='blind-voice-254-notes.mp3'; a.click(); out.textContent='MP3 downloaded.'; }catch(e){ out.textContent='MP3 failed: '+e.message; } }
 document.getElementById('downloadBtn').onclick=downloadMP3;
 
@@ -299,12 +291,8 @@ async function quickAsk(q,ctx){
     const d=JSON.parse(txt);
     out.textContent='Answer:\n'+d.answer;
     playText(d.answer);
-  }catch(e){
-    clearInterval(tick);
-    out.textContent='AI error: '+e.message;
-  }
+  }catch(e){ clearInterval(tick); out.textContent='AI error: '+e.message; }
 }
-
 document.getElementById('play').onclick=()=>playText(ta.value.trim()||captured);
 document.getElementById('pauseBtn').onclick=()=>audio.pause();
 document.getElementById('resumeBtn').onclick=()=>{ audio.playbackRate=currentSpeed; audio.play(); };
@@ -328,7 +316,6 @@ document.getElementById('listTopicsBtn').onclick=()=>{
   out.textContent='Topics:\n'+list;
   speakLocal(list);
 };
-
 function spellWord(w){
   if(!w) return;
   const clean=w.replace(/[^A-Za-z]/g,'');
@@ -347,18 +334,14 @@ function handleSpelling(cmd){
   if(cmd.includes('spell')){
     out.textContent=(cmd.includes('previous')?'Previous word: ':cmd.includes('next')?'Next word: ':'Word: ')+w;
     spellWord(w);
-  } else {
-    out.textContent='Word: '+w;
-    speakLocal(w);
-  }
+  } else { out.textContent='Word: '+w; speakLocal(w); }
 }
 
-/* Reminders - localStorage only */
 function getReminders(){ try{ return JSON.parse(localStorage.getItem('bvReminders')||'[]'); }catch(e){ return []; } }
 function saveReminders(r){ localStorage.setItem('bvReminders', JSON.stringify(r)); }
 function setReminder(text,timeStr){
   const list=getReminders();
-  list.push({text:text, time:timeStr, id:Date.now()});
+  list.push({text:text, time:timeStr, id:Date.now(), _done:false});
   saveReminders(list);
   out.textContent='Reminder set: '+text+' at '+timeStr;
   speakLocal('Reminder set. '+text+' at '+timeStr);
@@ -380,18 +363,19 @@ setInterval(()=>{
   const now=new Date();
   const hh=String(now.getHours()).padStart(2,'0'), mm=String(now.getMinutes()).padStart(2,'0');
   const cur=hh+':'+mm;
-  getReminders().forEach(r=>{
+  let list=getReminders(); let changed=false;
+  list.forEach(r=>{
     if(r.time===cur && !r._done){
-      r._done=true; saveReminders(getReminders());
+      r._done=true; changed=true;
       out.textContent='Reminder: '+r.text;
       speakLocal('Reminder. '+r.text);
       if('Notification' in window && Notification.permission==='granted') new Notification('Reminder',{body:r.text});
     }
   });
+  if(changed) saveReminders(list);
 },30000);
 if('Notification' in window && Notification.permission==='default') Notification.requestPermission();
 
-/* Look for me */
 function openDescribeChooser(){
   document.getElementById('describeChooser').style.display='block';
   out.textContent='Look for you with camera, or look at gallery photo? Say camera or gallery.';
@@ -411,7 +395,7 @@ async function startLiveDescribe(){
     document.getElementById('camVideo').srcObject=liveStream;
     looking=true;
     captureAndDescribe();
-    liveTimer=setInterval(captureAndDescribe,2000);
+    liveTimer=setInterval(captureAndDescribe,1500);
   }catch(e){
     speakLocal('Camera permission denied. Please allow camera.');
     out.textContent='Camera permission denied.';
@@ -430,12 +414,12 @@ document.getElementById('stopLookBtn').onclick=stopLiveDescribe;
 
 function captureAndDescribe(){
   const video=document.getElementById('camVideo');
-  if(!video.videoWidth) return;
+  if(!video.videoWidth || describeBusy) return;
   const canvas=document.getElementById('smallCanvas');
-  const scale=640/video.videoWidth;
-  canvas.width=640; canvas.height=video.videoHeight*scale;
+  const scale=480/video.videoWidth;
+  canvas.width=480; canvas.height=video.videoHeight*scale;
   canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);
-  sendForDescription(canvas.toDataURL('image/jpeg',0.6));
+  sendForDescription(canvas.toDataURL('image/jpeg',0.5));
 }
 document.getElementById('galleryBtn').onclick=()=>{ closeDescribeChooser(); document.getElementById('galleryInput').click(); };
 document.getElementById('galleryInput').addEventListener('change',e=>{
@@ -447,18 +431,20 @@ document.getElementById('galleryInput').addEventListener('change',e=>{
     const img=new Image();
     img.onload=()=>{
       const canvas=document.getElementById('smallCanvas');
-      const scale=800/img.width;
-      canvas.width=800; canvas.height=img.height*scale;
+      const scale=640/img.width;
+      canvas.width=640; canvas.height=img.height*scale;
       canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
-      sendForDescription(canvas.toDataURL('image/jpeg',0.7));
+      sendForDescription(canvas.toDataURL('image/jpeg',0.6), true);
     };
     img.src=ev.target.result;
   };
   reader.readAsDataURL(f);
 });
-async function sendForDescription(base64Image){
+async function sendForDescription(base64Image, detailed=false){
+  if(describeBusy && !detailed) return;
+  describeBusy=true;
   try{
-    const res=await fetch(API+'/describe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image:base64Image,mode:'short',language:getLang()})});
+    const res=await fetch(API+'/describe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image:base64Image,mode:detailed?'detailed':'short',language:getLang()})});
     if(!res.ok) throw new Error('Describe failed');
     const d=await res.json();
     if(d.description){
@@ -467,11 +453,11 @@ async function sendForDescription(base64Image){
       speakLocal(d.description);
     }
   }catch(e){
-    if(looking) speakLocal('Looking needs internet. Backend describe not ready yet.');
-  }
+    if(looking) speakLocal('Looking needs internet.');
+  }finally{ describeBusy=false; }
 }
 
-async function readPDF(f){ const buf=await f.arrayBuffer(); const pdf=await pdfjsLib.getDocument({data:buf}).promise; let txt=''; for(let i=1;i<=pdf.numPages;i++){ const p=await pdf.getPage(i); const c=await p.getTextContent(); txt+='\nPage '+i+'\n'+c.items.map(x=>x.str).join(' ')+'\n'; } return txt; }
+async function readPDF(f){ const buf=await f.arrayBuffer(); const pdf=await pdfjsLib.getDocument({data:[STRIPPED] let txt=''; for(let i=1;i<=pdf.numPages;i++){ const p=await pdf.getPage(i); const c=await p.getTextContent(); txt+='\nPage '+i+'\n'+c.items.map(x=>x.str).join(' ')+'\n'; } return txt; }
 
 document.getElementById('file').onchange=async e=>{
   const f=e.target.files[0]; if(!f)return;
@@ -508,9 +494,7 @@ document.getElementById('file').onchange=async e=>{
     out.textContent='Notes loaded: '+f.name+'\n'+firstSentences(txt,10);
     ta.focus();
     playFirst(txt);
-  }catch(err){
-    out.textContent='Upload error: '+err.message;
-  }
+  }catch(err){ out.textContent='Upload error: '+err.message; }
   e.target.value='';
 };
 
@@ -523,18 +507,15 @@ document.getElementById('summaryBtn').onclick=()=>{ const t=captured||ta.value.t
 document.getElementById('askBtn').onclick=()=>{ const q=document.getElementById('question').value.trim(); if(q)quickAsk(q,captured||ta.value); };
 document.getElementById('themeBtn').onclick=()=>{ dark=!dark; document.body.style.background=dark?'#000':'#fff'; document.body.style.color=dark?'#fff':'#000'; };
 
-/* Voice Commands - frontend only, no backend */
 let recog=null, vcOn=false, vcBusy=false;
 function handleCommand(raw){
   const c=(raw||'').toLowerCase().trim();
   if(!c) return;
   out.textContent='Voice command heard: '+raw;
-
   if(c.includes('look for me')||c.includes('angalia kwa niaba')||c.includes('unaona nini')){ openDescribeChooser(); return; }
   if(c.includes('camera')){ if(document.getElementById('describeChooser').style.display!=='none'){ startLiveDescribe(); return; } }
   if(c.includes('gallery')){ closeDescribeChooser(); document.getElementById('galleryInput').click(); return; }
   if(c.includes('stop looking')){ stopLiveDescribe(); return; }
-
   if(c.includes('next page')){ goToSection(currentSection+1); return; }
   if(c.includes('previous page')||c.includes('prev page')){ goToSection(currentSection-1); return; }
   if(c.includes('list topics')){ document.getElementById('listTopicsBtn').click(); return; }
@@ -553,7 +534,6 @@ function handleCommand(raw){
   }
   if(c.includes('spell previous')||c.includes('spell next')||c.includes('spell word')){ audio.pause(); handleSpelling(c); return; }
   if(c.includes('previous word')||c.includes('next word')){ audio.pause(); handleSpelling(c); return; }
-
   if(c.includes('my reminders')){ document.getElementById('remindListBtn').click(); return; }
   if(c.includes('set reminder')){
     const m=c.match(/set reminder (.+)/);
@@ -563,7 +543,6 @@ function handleCommand(raw){
     setReminder(msg,tstr);
     return;
   }
-
   if(c.includes('ask ai')){
     const q=document.getElementById('question');
     q.focus(); q.value='';
@@ -583,10 +562,7 @@ function handleCommand(raw){
   else if(c.includes('faster')){ setSpeed(currentSpeed+0.25); }
   else if(c.includes('slower')){ setSpeed(currentSpeed-0.25); }
 }
-function startRecog(){
-  if(!vcOn||!recog) return;
-  try{ recog.start(); }catch(e){}
-}
+function startRecog(){ if(!vcOn||!recog) return; try{ recog.start(); }catch(e){} }
 document.getElementById('vcBtn').onclick=function(){
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!SR){ out.textContent='Voice Commands need Chrome browser.'; return; }
