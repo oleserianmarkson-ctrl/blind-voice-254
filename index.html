@@ -21,6 +21,7 @@ textarea{height:170px;resize:vertical}
 button{width:100%;padding:16px;margin:7px 0;font-size:17px;font-weight:700;border-radius:12px;border:0;background:#222;color:#fff;cursor:pointer}
 button:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #8ab4ff;outline-offset:2px}
 #play{background:#0a7d33} #installBtn{background:#0057ff} #askBtn{background:#7a3cff} #contactBtn{background:#b8860b} #downloadBtn{background:#8a5a00} #convertNotes{background:#0b6e6e} #vcBtn{background:#00695c} #vcBtn.on{background:#c62828}
+#lookBtn{background:#d84315} #remindSetBtn{background:#1565c0}
 pre{background:#111;border:1px solid #333;padding:14px;white-space:pre-wrap;border-radius:10px;min-height:90px;font-size:16px;margin-top:14px}
 footer{margin-top:18px;font-size:14px;text-align:center;color:#ccc}
 .contact-section{margin-top:28px;padding:20px 14px;border:2px solid #444;border-radius:14px;background:#0d0d0d;text-align:center}
@@ -28,6 +29,7 @@ footer{margin-top:18px;font-size:14px;text-align:center;color:#ccc}
 .hint{margin:4px 0 0;color:#bbb;font-size:14px}
 #speedVal{font-weight:700;color:#8ab4ff}
 input[type=range]{accent-color:#0a7d33}
+.box{border:2px solid #444;border-radius:14px;padding:14px;margin:12px 0;background:#0d0d0d}
 </style>
 </head>
 <body>
@@ -63,6 +65,14 @@ input[type=range]{accent-color:#0a7d33}
 <label for="text">Study Notes - Type, Paste or Upload</label>
 <textarea id="text" placeholder="Type, paste, or upload PDF, TXT, DOCX here..."></textarea>
 
+<div class="box">
+  <h2>Reading Mode</h2>
+  <label><input type="checkbox" id="mathScienceToggle" style="width:auto"> Math / Science Mode - read formulas and tables properly</label>
+  <p class="hint">Say: next page, previous page, go to topic photosynthesis, list topics, where am I, spell word, previous word, next word, spell previous, spell next</p>
+  <button id="listTopicsBtn">List Topics</button>
+  <div class="row2"><button id="nextPageBtn">Next Page</button><button id="prevPageBtn">Previous Page</button></div>
+</div>
+
 <button id="play">Play</button>
 <div class="row2"><button id="pauseBtn">Pause</button><button id="resumeBtn">Resume</button></div>
 <button id="stopBtn">Stop</button>
@@ -72,7 +82,7 @@ input[type=range]{accent-color:#0a7d33}
 <div class="row2"><button id="slowerBtn">Slower</button><button id="fasterBtn">Faster</button></div>
 
 <button id="vcBtn">Voice Commands: OFF</button>
-<p class="hint" id="vcHint">Say: Play, Pause, Stop, Resume, Summary, Ask AI. Chrome only, allow microphone.</p>
+<p class="hint" id="vcHint">Say: Play, Pause, Stop, Resume, Summary, Ask AI, Look for me, Next page, Spell word. Chrome only, allow microphone.</p>
 <button id="downloadBtn">Download MP3 for Offline</button>
 
 <label for="file">Upload Notes (PDF, TXT, DOCX)</label>
@@ -84,6 +94,36 @@ input[type=range]{accent-color:#0a7d33}
 <button id="brf14">Convert to BRF - Focus 14</button>
 <button id="brf40">Convert to BRF - Focus 40</button>
 <button id="summaryBtn">AI Summary</button>
+
+<div class="box">
+  <h2>Look for me</h2>
+  <button id="lookBtn">Look for me - Camera or Gallery</button>
+  <div id="describeChooser" style="display:none">
+    <p><strong>Look for you with camera, or look at gallery photo?</strong></p>
+    <p>Say "camera" for live, or "gallery" for photo.</p>
+    <button id="liveCamBtn">Live Camera - Look Now</button>
+    <button id="galleryBtn">Gallery Photo - Look at Photo</button>
+    <button id="cancelLookBtn">Cancel</button>
+  </div>
+  <div id="cameraBox" style="display:none">
+    <video id="camVideo" autoplay playsinline style="width:100%;max-width:400px;background:#000"></video>
+    <p id="liveStatus">Camera on. Say stop looking to stop.</p>
+    <button id="stopLookBtn">Stop Looking</button>
+  </div>
+  <input type="file" id="galleryInput" accept="image/*" style="display:none">
+  <canvas id="smallCanvas" style="display:none"></canvas>
+</div>
+
+<div class="box">
+  <h2>Voice Reminders</h2>
+  <label for="remindText">Reminder message</label>
+  <input id="remindText" placeholder="e.g. Take medicine, Go to class">
+  <label for="remindTime">Time</label>
+  <input id="remindTime" type="time">
+  <button id="remindSetBtn">Set Reminder</button>
+  <button id="remindListBtn">My Reminders</button>
+  <p class="hint">Say: set reminder, my reminders. Reminder speaks out loud, it is not an alarm.</p>
+</div>
 
 <label for="question">Ask AI a Question</label>
 <input id="question" placeholder="Ask AI a question...">
@@ -107,6 +147,8 @@ const API="https://blind-academy-voice-1.onrender.com";
 const ta=document.getElementById('text'), out=document.getElementById('output'), audio=document.getElementById('audio'), voiceSel=document.getElementById('voiceSelect'), gradeSel=document.getElementById('gradeSelect');
 let deferred=null, dark=true, captured="", timer=null, playToken=0;
 let currentSpeed=1.0;
+let sections=[], currentSection=0, currentWords=[], currentWordIdx=0;
+let wakeLock=null, liveStream=null, liveTimer=null, looking=false;
 try{ speechSynthesis.cancel(); }catch(e){}
 if(window.pdfjsLib){ pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"; }
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;});
@@ -117,6 +159,20 @@ if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 function getVoice(){ return voiceSel.value||'en-KE-AsiliaNeural'; }
 function getLang(){ return getVoice().startsWith('sw-')?'sw':'en'; }
 function getGrade(){ return parseInt(gradeSel.value||'2'); }
+
+async function requestWakeLock(){ try{ if(!wakeLock) wakeLock=await navigator.wakeLock.request('screen'); }catch(e){} }
+async function releaseWakeLock(){ try{ if(wakeLock){ await wakeLock.release(); wakeLock=null; } }catch(e){} }
+document.addEventListener('visibilitychange',async()=>{ if(document.visibilityState==='visible' && (looking || !audio.paused)) requestWakeLock(); });
+
+function speakLocal(text){
+  try{
+    speechSynthesis.cancel();
+    const u=new SpeechSynthesisUtterance(text);
+    u.lang = getLang()==='sw' ? 'sw-KE' : 'en-US';
+    u.rate = currentSpeed;
+    speechSynthesis.speak(u);
+  }catch(e){}
+}
 
 const speedRange=document.getElementById('speedRange');
 const speedVal=document.getElementById('speedVal');
@@ -132,18 +188,63 @@ document.getElementById('fasterBtn').onclick=()=>setSpeed(currentSpeed+0.25);
 
 function firstSentences(text,n=10){ const c=text.replace(/\s+/g,' ').trim(); const p=c.match(/[^.!?]+[.!?]+/g)||[c]; return p.slice(0,n).join(' ').trim(); }
 function setCaptured(t){ captured=(t||'').replace(/\s+/g,' ').trim().slice(0,8000); }
-function autoCapture(ap){ const t=ta.value.trim(); if(!t)return; setCaptured(t); out.textContent="Captured:\n"+firstSentences(captured,10); if(ap)playFirst(captured); }
+function autoCapture(ap){ const t=ta.value.trim(); if(!t)return; setCaptured(t); buildSections(ta.value); out.textContent="Captured:\n"+firstSentences(captured,10); if(ap)playFirst(captured); }
 ta.addEventListener('input',()=>{ clearTimeout(timer); timer=setTimeout(()=>autoCapture(false),800); });
 ta.addEventListener('paste',()=>{ setTimeout(()=>autoCapture(true),250); });
+
+function buildSections(fullText){
+  sections=[];
+  const lines=(fullText||ta.value||'').split(/\n+/);
+  let cur={title:'Start', body:''};
+  let pageNum=1;
+  lines.forEach(line=>{
+    const t=line.trim();
+    const isPage=/^page\s+\d+/i.test(t);
+    const isChapter=/^(chapter|topic|unit)\b/i.test(t) || /^#{1,6}\s+/.test(t);
+    const isUpper = t.length>3 && t.length<80 && t===t.toUpperCase() && /[A-Z]/.test(t);
+    if(isPage||isChapter||isUpper){
+      if(cur.body.trim() || sections.length===0){ if(cur.body.trim()) sections.push(cur); }
+      const title=t.replace(/^#{1,6}\s+/,'');
+      cur={title:title, body:''};
+      if(isPage){ const m=t.match(/\d+/); if(m) pageNum=parseInt(m[0]); }
+    } else {
+      cur.body+=line+' ';
+    }
+  });
+  if(cur.body.trim()) sections.push(cur);
+  if(sections.length===0 && (fullText||ta.value).trim()){
+    const chunks=chunkText((fullText||ta.value),1000);
+    sections=chunks.map((c,i)=>({title:'Part '+(i+1), body:c}));
+  }
+  currentSection=Math.min(currentSection, Math.max(0,sections.length-1));
+  updateWordsFromCurrent();
+}
+
+function updateWordsFromCurrent(){
+  const text = sections[currentSection] ? sections[currentSection].body : (ta.value||captured||'');
+  currentWords = text.replace(/\s+/g,' ').trim().split(' ').filter(Boolean);
+  if(currentWordIdx>=currentWords.length) currentWordIdx=Math.max(0,currentWords.length-1);
+}
+
+function transformMathScience(text){
+  if(!document.getElementById('mathScienceToggle').checked) return text;
+  return text
+    .replace(/\^2/g,' squared').replace(/\^3/g,' cubed').replace(/\^/g,' to the power ')
+    .replace(/\*/g,' times ').replace(/\//g,' divided by ').replace(/=/g,' equals ')
+    .replace(/\+/g,' plus ').replace(/-/g,' minus ').replace(/%/g,' percent ')
+    .replace(/\bsqrt\b/gi,'square root').replace(/\bH2O\b/g,'H two O').replace(/\bCO2\b/g,'C O two');
+}
 
 function chunkText(text,size=1000){ const ch=[]; let r=text.trim(); while(r.length>size){ let cut=r.lastIndexOf('. ',size); if(cut<200)cut=r.lastIndexOf(' ',size); if(cut<1)cut=size; ch.push(r.slice(0,cut+1).trim()); r=r.slice(cut+1).trim(); } if(r)ch.push(r); return ch; }
 function waitEnd(token){ return new Promise(res=>{ audio.onended=()=>res(); audio.onerror=()=>res(); setTimeout(()=>res(),60000); const iv=setInterval(()=>{ if(token!==playToken){clearInterval(iv);res();} },250); }); }
 
 async function playFirst(t){
   if(!t)return; const token=++playToken;
+  requestWakeLock();
   try{
     out.textContent='Playing...\n'+firstSentences(t,10);
-    const res=await fetch(API+'/tts-first',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:t,voice:getVoice(),language:getLang()})});
+    const speakText=transformMathScience(t);
+    const res=await fetch(API+'/tts-first',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:speakText,voice:getVoice(),language:getLang()})});
     if(!res.ok)throw new Error('TTS failed');
     const b=await res.blob(); if(b.size<500)throw new Error('Empty');
     if(token!==playToken)return;
@@ -156,7 +257,11 @@ async function playFirst(t){
 async function playText(t){
   if(!t){out.textContent='Type or upload text first';return;}
   const token=++playToken; audio.pause();
-  const chunks=chunkText(t,1000);
+  requestWakeLock();
+  const speakSource=transformMathScience(t);
+  const chunks=chunkText(speakSource,1000);
+  currentWords=speakSource.replace(/\s+/g,' ').trim().split(' ').filter(Boolean);
+  currentWordIdx=0;
   async function fetchChunk(i){
     const res=await fetch(API+'/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:chunks[i],voice:getVoice(),language:getLang()})});
     if(!res.ok) throw new Error('TTS failed');
@@ -167,6 +272,8 @@ async function playText(t){
     for(let i=0;i<chunks.length;i++){
       if(token!==playToken)break;
       out.textContent='Playing '+(i+1)+'/'+chunks.length+'\n'+chunks[i];
+      const wordsInChunk=chunks[i].split(/\s+/).length;
+      currentWordIdx+=wordsInChunk;
       const blob=await nextPromise;
       if(i+1<chunks.length) nextPromise=fetchChunk(i+1);
       audio.src=URL.createObjectURL(blob);
@@ -174,11 +281,11 @@ async function playText(t){
       await audio.play();
       await waitEnd(token);
     }
-    if(token===playToken) out.textContent='Finished playing.';
+    if(token===playToken){ out.textContent='Finished playing.'; releaseWakeLock(); }
   }catch(e){ out.textContent='Voice failed, tap Play again.'; }
 }
 
-async function downloadMP3(){ const t=ta.value.trim()||captured; if(!t){out.textContent='Upload text first.';return;} const chunks=chunkText(t,1000); const blobs=[]; try{ for(let i=0;i<chunks.length;i++){ out.textContent='Preparing MP3 '+(i+1)+'/'+chunks.length; const res=await fetch(API+'/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:chunks[i],voice:getVoice(),language:getLang()})}); if(!res.ok)throw new Error('Failed'); blobs.push(await res.blob()); } const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(blobs,{type:'audio/mpeg'})); a.download='blind-voice-254-notes.mp3'; a.click(); out.textContent='MP3 downloaded.'; }catch(e){ out.textContent='MP3 failed: '+e.message; } }
+async function downloadMP3(){ const t=ta.value.trim()||captured; if(!t){out.textContent='Upload text first.';return;} const chunks=chunkText(transformMathScience(t),1000); const blobs=[]; try{ for(let i=0;i<chunks.length;i++){ out.textContent='Preparing MP3 '+(i+1)+'/'+chunks.length; const res=await fetch(API+'/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:chunks[i],voice:getVoice(),language:getLang()})}); if(!res.ok)throw new Error('Failed'); blobs.push(await res.blob()); } const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(blobs,{type:'audio/mpeg'})); a.download='blind-voice-254-notes.mp3'; a.click(); out.textContent='MP3 downloaded.'; }catch(e){ out.textContent='MP3 failed: '+e.message; } }
 document.getElementById('downloadBtn').onclick=downloadMP3;
 
 async function quickAsk(q,ctx){
@@ -201,9 +308,170 @@ async function quickAsk(q,ctx){
 document.getElementById('play').onclick=()=>playText(ta.value.trim()||captured);
 document.getElementById('pauseBtn').onclick=()=>audio.pause();
 document.getElementById('resumeBtn').onclick=()=>{ audio.playbackRate=currentSpeed; audio.play(); };
-document.getElementById('stopBtn').onclick=()=>{playToken++; audio.pause(); audio.currentTime=0; out.textContent='Stopped.';};
+document.getElementById('stopBtn').onclick=()=>{playToken++; audio.pause(); audio.currentTime=0; out.textContent='Stopped.'; releaseWakeLock();};
 
-async function readPDF(f){ const buf=await f.arrayBuffer(); const pdf=await pdfjsLib.getDocument({data:buf}).promise; let txt=''; for(let i=1;i<=pdf.numPages;i++){ const p=await pdf.getPage(i); const c=await p.getTextContent(); txt+=c.items.map(x=>x.str).join(' ')+'\n'; } return txt; }
+function goToSection(idx, speakIt=true){
+  if(!sections.length) buildSections(ta.value);
+  if(idx<0) idx=0;
+  if(idx>=sections.length) idx=sections.length-1;
+  currentSection=idx;
+  updateWordsFromCurrent();
+  const sec=sections[currentSection];
+  out.textContent='Page '+(currentSection+1)+' of '+sections.length+': '+sec.title+'\n'+sec.body.slice(0,500);
+  if(speakIt) playText(sec.title+'. '+sec.body);
+}
+document.getElementById('nextPageBtn').onclick=()=>goToSection(currentSection+1);
+document.getElementById('prevPageBtn').onclick=()=>goToSection(currentSection-1);
+document.getElementById('listTopicsBtn').onclick=()=>{
+  if(!sections.length) buildSections(ta.value);
+  const list=sections.map((s,i)=>(i+1)+'. '+s.title).join('. ');
+  out.textContent='Topics:\n'+list;
+  speakLocal(list);
+};
+
+function spellWord(w){
+  if(!w) return;
+  const clean=w.replace(/[^A-Za-z]/g,'');
+  if(!clean){ speakLocal('No word'); return; }
+  speakLocal(clean.split('').join(' '));
+  out.textContent='Spelling: '+w+' = '+clean.split('').join('-');
+}
+function handleSpelling(cmd){
+  updateWordsFromCurrent();
+  if(!currentWords.length){ speakLocal('No text loaded'); return; }
+  let idx=currentWordIdx;
+  if(cmd.includes('previous')) idx=Math.max(0,currentWordIdx-1);
+  if(cmd.includes('next')) idx=Math.min(currentWords.length-1,currentWordIdx+1);
+  const w=currentWords[idx]||'';
+  currentWordIdx=idx;
+  if(cmd.includes('spell')){
+    out.textContent=(cmd.includes('previous')?'Previous word: ':cmd.includes('next')?'Next word: ':'Word: ')+w;
+    spellWord(w);
+  } else {
+    out.textContent='Word: '+w;
+    speakLocal(w);
+  }
+}
+
+/* Reminders - localStorage only */
+function getReminders(){ try{ return JSON.parse(localStorage.getItem('bvReminders')||'[]'); }catch(e){ return []; } }
+function saveReminders(r){ localStorage.setItem('bvReminders', JSON.stringify(r)); }
+function setReminder(text,timeStr){
+  const list=getReminders();
+  list.push({text:text, time:timeStr, id:Date.now()});
+  saveReminders(list);
+  out.textContent='Reminder set: '+text+' at '+timeStr;
+  speakLocal('Reminder set. '+text+' at '+timeStr);
+}
+document.getElementById('remindSetBtn').onclick=()=>{
+  const t=document.getElementById('remindText').value.trim();
+  const tm=document.getElementById('remindTime').value;
+  if(!t||!tm){ out.textContent='Enter reminder text and time first.'; return; }
+  setReminder(t,tm);
+};
+document.getElementById('remindListBtn').onclick=()=>{
+  const list=getReminders();
+  if(!list.length){ out.textContent='No reminders.'; speakLocal('No reminders'); return; }
+  const txt=list.map(r=>r.text+' at '+r.time).join('. ');
+  out.textContent='My reminders:\n'+txt;
+  speakLocal(txt);
+};
+setInterval(()=>{
+  const now=new Date();
+  const hh=String(now.getHours()).padStart(2,'0'), mm=String(now.getMinutes()).padStart(2,'0');
+  const cur=hh+':'+mm;
+  getReminders().forEach(r=>{
+    if(r.time===cur && !r._done){
+      r._done=true; saveReminders(getReminders());
+      out.textContent='Reminder: '+r.text;
+      speakLocal('Reminder. '+r.text);
+      if('Notification' in window && Notification.permission==='granted') new Notification('Reminder',{body:r.text});
+    }
+  });
+},30000);
+if('Notification' in window && Notification.permission==='default') Notification.requestPermission();
+
+/* Look for me */
+function openDescribeChooser(){
+  document.getElementById('describeChooser').style.display='block';
+  out.textContent='Look for you with camera, or look at gallery photo? Say camera or gallery.';
+  speakLocal('Look for you with camera, or look at gallery photo? Say camera or gallery.');
+}
+function closeDescribeChooser(){ document.getElementById('describeChooser').style.display='none'; }
+document.getElementById('lookBtn').onclick=openDescribeChooser;
+document.getElementById('cancelLookBtn').onclick=closeDescribeChooser;
+
+async function startLiveDescribe(){
+  closeDescribeChooser();
+  requestWakeLock();
+  speakLocal('Looking...');
+  document.getElementById('cameraBox').style.display='block';
+  try{
+    liveStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
+    document.getElementById('camVideo').srcObject=liveStream;
+    looking=true;
+    captureAndDescribe();
+    liveTimer=setInterval(captureAndDescribe,2000);
+  }catch(e){
+    speakLocal('Camera permission denied. Please allow camera.');
+    out.textContent='Camera permission denied.';
+  }
+}
+function stopLiveDescribe(){
+  looking=false;
+  clearInterval(liveTimer);
+  if(liveStream){ liveStream.getTracks().forEach(t=>t.stop()); liveStream=null; }
+  document.getElementById('cameraBox').style.display='none';
+  releaseWakeLock();
+  speakLocal('Stopped looking.');
+}
+document.getElementById('liveCamBtn').onclick=startLiveDescribe;
+document.getElementById('stopLookBtn').onclick=stopLiveDescribe;
+
+function captureAndDescribe(){
+  const video=document.getElementById('camVideo');
+  if(!video.videoWidth) return;
+  const canvas=document.getElementById('smallCanvas');
+  const scale=640/video.videoWidth;
+  canvas.width=640; canvas.height=video.videoHeight*scale;
+  canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);
+  sendForDescription(canvas.toDataURL('image/jpeg',0.6));
+}
+document.getElementById('galleryBtn').onclick=()=>{ closeDescribeChooser(); document.getElementById('galleryInput').click(); };
+document.getElementById('galleryInput').addEventListener('change',e=>{
+  const f=e.target.files[0]; if(!f)return;
+  requestWakeLock();
+  speakLocal('Looking at your photo...');
+  const reader=new FileReader();
+  reader.onload=ev=>{
+    const img=new Image();
+    img.onload=()=>{
+      const canvas=document.getElementById('smallCanvas');
+      const scale=800/img.width;
+      canvas.width=800; canvas.height=img.height*scale;
+      canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+      sendForDescription(canvas.toDataURL('image/jpeg',0.7));
+    };
+    img.src=ev.target.result;
+  };
+  reader.readAsDataURL(f);
+});
+async function sendForDescription(base64Image){
+  try{
+    const res=await fetch(API+'/describe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image:base64Image,mode:'short',language:getLang()})});
+    if(!res.ok) throw new Error('Describe failed');
+    const d=await res.json();
+    if(d.description){
+      document.getElementById('liveStatus').textContent=d.description;
+      out.textContent=d.description;
+      speakLocal(d.description);
+    }
+  }catch(e){
+    if(looking) speakLocal('Looking needs internet. Backend describe not ready yet.');
+  }
+}
+
+async function readPDF(f){ const buf=await f.arrayBuffer(); const pdf=await pdfjsLib.getDocument({data:buf}).promise; let txt=''; for(let i=1;i<=pdf.numPages;i++){ const p=await pdf.getPage(i); const c=await p.getTextContent(); txt+='\nPage '+i+'\n'+c.items.map(x=>x.str).join(' ')+'\n'; } return txt; }
 
 document.getElementById('file').onchange=async e=>{
   const f=e.target.files[0]; if(!f)return;
@@ -234,6 +502,7 @@ document.getElementById('file').onchange=async e=>{
     }
     if(!txt.trim()) throw new Error('No text found in '+f.name+'. If PDF is scanned image, it needs OCR. Try a text PDF/TXT/DOCX.');
     ta.value=txt;
+    buildSections(txt);
     ta.dispatchEvent(new Event('input',{bubbles:true}));
     setCaptured(txt);
     out.textContent='Notes loaded: '+f.name+'\n'+firstSentences(txt,10);
@@ -260,6 +529,41 @@ function handleCommand(raw){
   const c=(raw||'').toLowerCase().trim();
   if(!c) return;
   out.textContent='Voice command heard: '+raw;
+
+  if(c.includes('look for me')||c.includes('angalia kwa niaba')||c.includes('unaona nini')){ openDescribeChooser(); return; }
+  if(c.includes('camera')){ if(document.getElementById('describeChooser').style.display!=='none'){ startLiveDescribe(); return; } }
+  if(c.includes('gallery')){ closeDescribeChooser(); document.getElementById('galleryInput').click(); return; }
+  if(c.includes('stop looking')){ stopLiveDescribe(); return; }
+
+  if(c.includes('next page')){ goToSection(currentSection+1); return; }
+  if(c.includes('previous page')||c.includes('prev page')){ goToSection(currentSection-1); return; }
+  if(c.includes('list topics')){ document.getElementById('listTopicsBtn').click(); return; }
+  if(c.includes('where am i')){
+    if(!sections.length) buildSections(ta.value);
+    const sec=sections[currentSection]||{title:'Start'};
+    const msg='You are on page '+(currentSection+1)+' of '+sections.length+', '+sec.title;
+    out.textContent=msg; speakLocal(msg); return;
+  }
+  if(c.includes('go to topic')){
+    const topic=c.replace('go to topic','').trim();
+    if(!sections.length) buildSections(ta.value);
+    const idx=sections.findIndex(s=>s.title.toLowerCase().includes(topic));
+    if(idx>=0) goToSection(idx); else { out.textContent='Topic not found: '+topic; speakLocal('Topic not found'); }
+    return;
+  }
+  if(c.includes('spell previous')||c.includes('spell next')||c.includes('spell word')){ audio.pause(); handleSpelling(c); return; }
+  if(c.includes('previous word')||c.includes('next word')){ audio.pause(); handleSpelling(c); return; }
+
+  if(c.includes('my reminders')){ document.getElementById('remindListBtn').click(); return; }
+  if(c.includes('set reminder')){
+    const m=c.match(/set reminder (.+)/);
+    const msg=m?m[1].trim():'Reminder';
+    const now=new Date(); now.setMinutes(now.getMinutes()+1);
+    const tstr=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
+    setReminder(msg,tstr);
+    return;
+  }
+
   if(c.includes('ask ai')){
     const q=document.getElementById('question');
     q.focus(); q.value='';
@@ -274,7 +578,7 @@ function handleCommand(raw){
   }
   if(c.includes('play')||c.includes('resume')||c.includes('continue')){ if(audio.src && audio.paused){ audio.playbackRate=currentSpeed; audio.play(); } else { playText(ta.value.trim()||captured); } }
   else if(c.includes('pause')){ audio.pause(); }
-  else if(c.includes('stop')){ playToken++; audio.pause(); audio.currentTime=0; }
+  else if(c.includes('stop')){ playToken++; audio.pause(); audio.currentTime=0; releaseWakeLock(); }
   else if(c.includes('summary')||c.includes('summarize')||c.includes('summarise')){ const t=captured||ta.value.trim(); if(t) quickAsk('Summarize this in full, do not cut short: '+t,t); }
   else if(c.includes('faster')){ setSpeed(currentSpeed+0.25); }
   else if(c.includes('slower')){ setSpeed(currentSpeed-0.25); }
@@ -302,9 +606,10 @@ document.getElementById('vcBtn').onclick=function(){
   recog.onend=()=>{ if(vcOn) setTimeout(startRecog,400); };
   recog.onerror=()=>{ if(vcOn) setTimeout(startRecog,400); };
   vcOn=true; this.textContent='Voice Commands: ON - Say Play, Pause, Stop'; this.classList.add('on');
-  out.textContent='Voice Commands ON. Say: Play, Pause, Stop, Resume, Summary, Ask AI';
+  out.textContent='Voice Commands ON. Say: Play, Pause, Stop, Resume, Summary, Ask AI, Look for me, Next page, Spell word';
   startRecog();
 };
+buildSections(ta.value);
 </script>
 </body>
 </html>
