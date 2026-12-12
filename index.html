@@ -97,20 +97,21 @@ input[type=range]{accent-color:#0a7d33}
 
 <div class="box">
   <h2>Look for me</h2>
-  <button id="lookBtn">Look for me - Camera or Gallery</button>
+  <button id="lookBtn" onclick="openDescribeChooser()">Look for me - Camera or Gallery</button>
   <div id="describeChooser" style="display:none">
     <p><strong>Look for you with camera, or look at gallery photo?</strong></p>
     <p>Say "camera" for live, or "gallery" for photo.</p>
-    <button id="liveCamBtn">Live Camera - Look Now</button>
-    <button id="galleryBtn">Gallery Photo - Look at Photo</button>
-    <button id="cancelLookBtn">Cancel</button>
+    <button onclick="startLiveDescribe()">Live Camera - Look Now</button>
+    <button onclick="openGallery()">Gallery Photo - Look at Photo</button>
+    <button onclick="closeDescribeChooser()">Cancel</button>
   </div>
   <div id="cameraBox" style="display:none">
     <video id="camVideo" autoplay playsinline style="width:100%;max-width:400px;background:#000"></video>
     <p id="liveStatus">Camera on. Say stop looking to stop.</p>
-    <button id="stopLookBtn">Stop Looking</button>
+    <button onclick="stopLiveDescribe()">Stop Looking</button>
   </div>
   <input type="file" id="galleryInput" accept="image/*" style="display:none">
+  <input type="file" id="cameraCaptureInput" accept="image/*" capture="environment" style="display:none">
   <canvas id="smallCanvas" style="display:none"></canvas>
 </div>
 
@@ -205,9 +206,7 @@ function buildSections(fullText){
       if(cur.body.trim()) sections.push(cur);
       const title=t.replace(/^#{1,6}\s+/,'');
       cur={title:title, body:''};
-    } else {
-      cur.body+=line+' ';
-    }
+    } else { cur.body+=line+' '; }
   });
   if(cur.body.trim()) sections.push(cur);
   if(sections.length===0 && (fullText||ta.value).trim()){
@@ -382,36 +381,33 @@ function openDescribeChooser(){
   speakLocal('Look for you with camera, or look at gallery photo? Say camera or gallery.');
 }
 function closeDescribeChooser(){ document.getElementById('describeChooser').style.display='none'; }
-document.getElementById('lookBtn').onclick=openDescribeChooser;
-document.getElementById('cancelLookBtn').onclick=closeDescribeChooser;
 
 async function startLiveDescribe(){
   closeDescribeChooser();
   requestWakeLock();
   speakLocal('Looking...');
   document.getElementById('cameraBox').style.display='block';
+  describeBusy=false;
   try{
-    liveStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
-    document.getElementById('camVideo').srcObject=liveStream;
-    looking=true;
+    liveStream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
+    document.getElementById('camVideo').srcObject = liveStream;
+    looking = true;
     captureAndDescribe();
-    liveTimer=setInterval(captureAndDescribe,1500);
+    liveTimer = setInterval(captureAndDescribe, 1500);
   }catch(e){
-    speakLocal('Camera permission denied. Please allow camera.');
-    out.textContent='Camera permission denied.';
+    out.textContent = 'Direct camera blocked in app, opening camera picker...';
+    document.getElementById('cameraCaptureInput').click();
   }
 }
 function stopLiveDescribe(){
   looking=false;
+  describeBusy=false;
   clearInterval(liveTimer);
   if(liveStream){ liveStream.getTracks().forEach(t=>t.stop()); liveStream=null; }
   document.getElementById('cameraBox').style.display='none';
   releaseWakeLock();
   speakLocal('Stopped looking.');
 }
-document.getElementById('liveCamBtn').onclick=startLiveDescribe;
-document.getElementById('stopLookBtn').onclick=stopLiveDescribe;
-
 function captureAndDescribe(){
   const video=document.getElementById('camVideo');
   if(!video.videoWidth || describeBusy) return;
@@ -419,26 +415,39 @@ function captureAndDescribe(){
   const scale=480/video.videoWidth;
   canvas.width=480; canvas.height=video.videoHeight*scale;
   canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);
-  sendForDescription(canvas.toDataURL('image/jpeg',0.5));
+  sendForDescription(canvas.toDataURL('image/jpeg',0.5), false);
 }
-document.getElementById('galleryBtn').onclick=()=>{ closeDescribeChooser(); document.getElementById('galleryInput').click(); };
-document.getElementById('galleryInput').addEventListener('change',e=>{
-  const f=e.target.files[0]; if(!f)return;
+function openGallery(){
+  closeDescribeChooser();
+  document.getElementById('galleryInput').click();
+}
+function handlePhotoFile(file, fromCamera){
   requestWakeLock();
   speakLocal('Looking at your photo...');
   const reader=new FileReader();
-  reader.onload=ev=>{
+  reader.onload=function(ev){
     const img=new Image();
-    img.onload=()=>{
+    img.onload=function(){
       const canvas=document.getElementById('smallCanvas');
-      const scale=640/img.width;
-      canvas.width=640; canvas.height=img.height*scale;
+      const targetW = fromCamera ? 480 : 640;
+      const scale = targetW / img.width;
+      canvas.width = targetW; canvas.height = img.height * scale;
       canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
-      sendForDescription(canvas.toDataURL('image/jpeg',0.6), true);
+      sendForDescription(canvas.toDataURL('image/jpeg', fromCamera?0.5:0.6), !fromCamera);
     };
     img.src=ev.target.result;
   };
-  reader.readAsDataURL(f);
+  reader.readAsDataURL(file);
+}
+document.getElementById('cameraCaptureInput').addEventListener('change', function(e){
+  const f=e.target.files[0]; if(!f) return;
+  handlePhotoFile(f, true);
+  e.target.value='';
+});
+document.getElementById('galleryInput').addEventListener('change', function(e){
+  const f=e.target.files[0]; if(!f) return;
+  handlePhotoFile(f, false);
+  e.target.value='';
 });
 async function sendForDescription(base64Image, detailed=false){
   if(describeBusy && !detailed) return;
@@ -453,7 +462,7 @@ async function sendForDescription(base64Image, detailed=false){
       speakLocal(d.description);
     }
   }catch(e){
-    if(looking) speakLocal('Looking needs internet.');
+    if(looking || detailed) speakLocal('Looking needs internet.');
   }finally{ describeBusy=false; }
 }
 
@@ -514,7 +523,7 @@ function handleCommand(raw){
   out.textContent='Voice command heard: '+raw;
   if(c.includes('look for me')||c.includes('angalia kwa niaba')||c.includes('unaona nini')){ openDescribeChooser(); return; }
   if(c.includes('camera')){ if(document.getElementById('describeChooser').style.display!=='none'){ startLiveDescribe(); return; } }
-  if(c.includes('gallery')){ closeDescribeChooser(); document.getElementById('galleryInput').click(); return; }
+  if(c.includes('gallery')){ openGallery(); return; }
   if(c.includes('stop looking')){ stopLiveDescribe(); return; }
   if(c.includes('next page')){ goToSection(currentSection+1); return; }
   if(c.includes('previous page')||c.includes('prev page')){ goToSection(currentSection-1); return; }
@@ -588,4 +597,4 @@ document.getElementById('vcBtn').onclick=function(){
 buildSections(ta.value);
 </script>
 </body>
-</html>
+    </html>
