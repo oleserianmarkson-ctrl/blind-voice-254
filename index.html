@@ -466,7 +466,17 @@ async function sendForDescription(base64Image, detailed=false){
   }finally{ describeBusy=false; }
 }
 
-async function readPDF(f){ const buf=await f.arrayBuffer(); const pdf=await pdfjsLib.getDocument({data:[STRIPPED] let txt=''; for(let i=1;i<=pdf.numPages;i++){ const p=await pdf.getPage(i); const c=await p.getTextContent(); txt+='\nPage '+i+'\n'+c.items.map(x=>x.str).join(' ')+'\n'; } return txt; }
+async function readPDF(f){
+  const buf = await f.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument(buf).promise;
+  let txt = '';
+  for(let i=1; i<=pdf.numPages; i++){
+    const page = await pdf.getPage(i);
+    const content = await page.getTextContent();
+    txt += '\nPage ' + i + '\n' + content.items.map(x=>x.str).join(' ') + '\n';
+  }
+  return txt;
+}
 
 document.getElementById('file').onchange=async e=>{
   const f=e.target.files[0]; if(!f)return;
@@ -597,4 +607,4 @@ document.getElementById('vcBtn').onclick=function(){
 buildSections(ta.value);
 </script>
 </body>
-    </html>
+</html>
